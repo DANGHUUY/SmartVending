@@ -1,0 +1,275 @@
+<Window x:Class="VendingAdmin.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="VendingAdmin · SVM01" Width="1280" Height="800" MinWidth="1000" MinHeight="560"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Nen}"
+        Foreground="{StaticResource Chu}" FontSize="14">
+    <Window.Resources>
+        <Style x:Key="OSoLieu" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource Khung}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Vien}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14,11" />
+            <Setter Property="Margin" Value="5,0" />
+        </Style>
+        <Style x:Key="TenSoLieu" TargetType="TextBlock">
+            <Setter Property="DockPanel.Dock" Value="Top" />
+            <Setter Property="Foreground" Value="{StaticResource ChuPhu}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="SoLieu" TargetType="Viewbox">
+            <Setter Property="StretchDirection" Value="DownOnly" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+            <Setter Property="TextElement.FontSize" Value="30" />
+            <Setter Property="TextElement.FontWeight" Value="Bold" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.RowSpan="2" Background="{StaticResource NenToi}">
+            <DockPanel Margin="20,18" LastChildFill="False">
+                <TextBlock x:Name="TenMay" DockPanel.Dock="Top" Text="Quản lý máy SVM01" FontSize="21" FontWeight="Bold"
+                           Foreground="White" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="60" />
+                <TextBlock x:Name="TrangThaiMqtt" DockPanel.Dock="Bottom" Text="Đang kết nối MQTT…" FontSize="12.5"
+                           Foreground="{StaticResource ChuTrenToi}" TextWrapping="Wrap" />
+            </DockPanel>
+        </Border>
+
+        <TabControl x:Name="CacTab" Grid.ColumnSpan="2" Tag="{Binding ActualHeight, ElementName=PhanDau}">
+            <TabItem x:Name="TabKhay" Header="Tồn kho">
+                <DataGrid x:Name="DanhSachKhay" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Khay.TinhTrang}" Value="Kẹt">
+                                    <Setter Property="Background" Value="{StaticResource DoNen}" />
+                                    <Setter Property="Foreground" Value="{StaticResource DoChu}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Khay" Binding="{Binding Ma}" FontWeight="Bold" Width="70" />
+                        <DataGridTextColumn Header="Sản phẩm" Binding="{Binding Khay.TenSanPham}" Width="*" MinWidth="130" />
+                        <DataGridTextColumn Header="Giá (đ)" Binding="{Binding Khay.GiaHienThi}" Width="110" />
+                        <DataGridTemplateColumn Header="Tồn kho" Width="150">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Width="34" TextAlignment="Right" FontWeight="SemiBold">
+                                            <Run Text="{Binding Khay.TonKho, Mode=OneWay}" /><Run Text="/" /><Run Text="{Binding Khay.SucChua, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <ProgressBar Height="9" Minimum="0" Maximum="{Binding Khay.SucChua}" Value="{Binding Khay.TonKho, Mode=OneWay}">
+                                            <ProgressBar.Style>
+                                                <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Khay.TinhTrang}" Value="Sắp hết">
+                                                            <Setter Property="Foreground" Value="{StaticResource Cam}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ProgressBar.Style>
+                                        </ProgressBar>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Tình trạng" Width="125" SortMemberPath="Khay.TinhTrang"
+                                                ClipboardContentBinding="{Binding Khay.TinhTrang}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border>
+                                        <Border.Style>
+                                            <Style TargetType="Border" BasedOn="{StaticResource TheTinhTrang}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Khay.TinhTrang}" Value="Sắp hết">
+                                                        <Setter Property="Background" Value="{StaticResource CamNen}" />
+                                                        <Setter Property="TextElement.Foreground" Value="{StaticResource CamChu}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Khay.TinhTrang}" Value="Hết hàng">
+                                                        <Setter Property="Background" Value="{StaticResource DoNen}" />
+                                                        <Setter Property="TextElement.Foreground" Value="{StaticResource DoChu}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Khay.TinhTrang}" Value="Kẹt">
+                                                        <Setter Property="Background" Value="{StaticResource Do}" />
+                                                        <Setter Property="TextElement.Foreground" Value="White" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding Khay.TinhTrang}" />
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Tiếp vận" Width="100">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="Nạp" Tag="{Binding Ma}" Click="NapKhay_Click" Padding="8,4" Style="{StaticResource NutVien}"
+                                            AutomationProperties.AutomationId="{Binding Ma, StringFormat=Nap-{0}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+            <TabItem x:Name="TabGiaoDich" Header="Lịch sử giao dịch">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <Label Content="Ngày" Target="{Binding ElementName=NgayGiaoDich}" VerticalAlignment="Center" Padding="0,0,8,0" />
+                        <DatePicker x:Name="NgayGiaoDich" Width="150" VerticalContentAlignment="Center" Padding="4" />
+                        <Button x:Name="TaiGiaoDich" Content="Tải giao dịch" Style="{StaticResource NutVien}" Click="TaiGiaoDich_Click" Margin="8,0,0,0" />
+                    </StackPanel>
+                    <DataGrid x:Name="DanhSachGiaoDich" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Mã" Binding="{Binding Ma}" Width="190" />
+                            <DataGridTextColumn Header="Khay" Binding="{Binding MaKhay}" FontWeight="Bold" Width="70" />
+                            <DataGridTextColumn Header="Sản phẩm" Binding="{Binding TenSanPham}" Width="*" />
+                            <DataGridTextColumn Header="Số tiền (đ)" Binding="{Binding SoTienHienThi}" FontWeight="SemiBold" Width="120" />
+                            <DataGridTextColumn Header="Phương thức" Binding="{Binding PhuongThuc}" Width="120" />
+                            <DataGridTextColumn Header="Thời gian" Binding="{Binding ThoiGian}" Width="180" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <TabItem x:Name="TabCanhBao" AutomationProperties.Name="Cảnh báo">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Cảnh báo" VerticalAlignment="Center" />
+                        <Border x:Name="HuyHieu" Background="{StaticResource Do}" CornerRadius="9" Padding="7,1" Margin="7,0,0,0"
+                                VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock Text="{Binding Text, ElementName=SoCanhBao}" Foreground="White" FontSize="12" FontWeight="Bold" />
+                        </Border>
+                    </StackPanel>
+                </TabItem.Header>
+                <DockPanel>
+                    <Button DockPanel.Dock="Top" x:Name="TaiCanhBao" Content="Tải lịch sử cảnh báo" Style="{StaticResource NutVien}"
+                            Click="TaiCanhBao_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                    <DataGrid x:Name="DanhSachCanhBao" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding MucDo}" Value="WARNING" />
+                                            <Condition Binding="{Binding DaXuLy}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Foreground" Value="{StaticResource CamChu}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </MultiDataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding MucDo}" Value="CRITICAL" />
+                                            <Condition Binding="{Binding DaXuLy}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Background" Value="{StaticResource DoNen}" />
+                                        <Setter Property="Foreground" Value="{StaticResource DoChu}" />
+                                        <Setter Property="FontWeight" Value="Bold" />
+                                    </MultiDataTrigger>
+                                    <DataTrigger Binding="{Binding DaXuLy}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource ChuPhu}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Loại" Binding="{Binding Loai}" Width="145">
+                                <DataGridTextColumn.CellStyle>
+                                    <!-- Vạch đỏ ở đầu dòng cảnh báo nghiêm trọng chưa xử lý. -->
+                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                        <Setter Property="BorderThickness" Value="5,0,0,0" />
+                                        <Setter Property="BorderBrush" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding MucDo}" Value="CRITICAL" />
+                                                    <Condition Binding="{Binding DaXuLy}" Value="False" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="BorderBrush" Value="{StaticResource Do}" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.CellStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Mức độ" Binding="{Binding MucDo}" Width="100" />
+                            <DataGridTextColumn Header="Khay" Binding="{Binding MaKhay}" Width="60" />
+                            <DataGridTextColumn Header="Nội dung" Binding="{Binding NoiDung}" Width="*">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Tình trạng" Binding="{Binding TinhTrang}" Width="110" />
+                            <DataGridTextColumn Header="Thời gian" Binding="{Binding ThoiGian}" Width="180" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+
+        <StackPanel x:Name="PhanDau" Grid.Column="1" VerticalAlignment="Top">
+            <Border Background="{StaticResource Khung}" BorderBrush="{StaticResource Vien}" BorderThickness="0,0,0,1" Padding="20,11">
+                <DockPanel LastChildFill="False">
+                    <Button x:Name="NapTatCa" Content="Nạp đầy hàng" Click="NapTatCa_Click" />
+                    <Button x:Name="ResetLoi" Content="Reset lỗi" Click="ResetLoi_Click" Style="{StaticResource NutVien}" Margin="8,0,0,0" />
+                    <TextBlock x:Name="NhanVien" DockPanel.Dock="Right" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+            <UniformGrid Rows="1" Margin="15,16,15,0">
+                <Border Style="{StaticResource OSoLieu}">
+                    <DockPanel>
+                        <TextBlock Text="Trạng thái máy" Style="{StaticResource TenSoLieu}" />
+                        <Viewbox Style="{StaticResource SoLieu}">
+                            <Border x:Name="OTrangThai" CornerRadius="7" Padding="12,1">
+                                <TextBlock x:Name="TrangThaiMay" Text="Chờ status" />
+                            </Border>
+                        </Viewbox>
+                    </DockPanel>
+                </Border>
+                <Border x:Name="ONhietDo" Style="{StaticResource OSoLieu}">
+                    <DockPanel>
+                        <TextBlock Text="Nhiệt độ" Style="{StaticResource TenSoLieu}" />
+                        <Viewbox Style="{StaticResource SoLieu}"><TextBlock x:Name="NhietDo" Text="—" /></Viewbox>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource OSoLieu}">
+                    <DockPanel>
+                        <TextBlock Text="Giao dịch hôm nay" Style="{StaticResource TenSoLieu}" />
+                        <Viewbox Style="{StaticResource SoLieu}"><TextBlock x:Name="SoGiaoDich" Text="—" /></Viewbox>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource OSoLieu}">
+                    <DockPanel>
+                        <TextBlock Text="Doanh thu hôm nay" Style="{StaticResource TenSoLieu}" />
+                        <Viewbox Style="{StaticResource SoLieu}"><TextBlock x:Name="DoanhThu" Text="—" /></Viewbox>
+                    </DockPanel>
+                </Border>
+                <Border x:Name="OCanhBao" Style="{StaticResource OSoLieu}">
+                    <DockPanel>
+                        <TextBlock Text="Cảnh báo chưa xử lý" Style="{StaticResource TenSoLieu}" />
+                        <Viewbox Style="{StaticResource SoLieu}"><TextBlock x:Name="SoCanhBao" Text="—" /></Viewbox>
+                    </DockPanel>
+                </Border>
+            </UniformGrid>
+        </StackPanel>
+
+        <Border x:Name="KhungThongBao" Grid.Row="1" Grid.Column="1" Padding="14,9" Margin="20,14,20,16" CornerRadius="6"
+                Background="{StaticResource Khung}" BorderBrush="{StaticResource Vien}" BorderThickness="1">
+            <TextBlock x:Name="ThongBao" TextWrapping="Wrap" MinHeight="19" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+    </Grid>
+</Window>

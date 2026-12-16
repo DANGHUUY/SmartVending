@@ -1,0 +1,31 @@
+---
+config:
+  sequence:
+    actorMargin: 18
+    width: 95
+    mirrorActors: false
+    messageFontSize: 13
+    noteFontSize: 12
+---
+sequenceDiagram
+    autonumber
+    actor K as Khách
+    participant D as VendingDevice
+    participant M as Broker MQTT
+    participant S as VendingServer
+    participant Q as LocalDB
+    participant A as VendingAdmin
+
+    K->>D: Chọn khay và xác nhận thanh toán
+    D->>D: Xác nhận chai rơi rồi trừ tồn<br/>Lưu giao dịch vào hàng đợi
+    D->>M: device/SVM01/transaction
+    M-->>D: PUBACK từ broker
+    M->>S: device/SVM01/transaction
+    S->>Q: sp_ThemGiaoDich
+    D->>M: device/SVM01/telemetry
+    M->>S: device/SVM01/telemetry
+    S->>Q: sp_CapNhatMayBan<br/>sp_CapNhatKhayHang
+    S->>Q: sp_LayTrangThaiMay
+    S->>M: server/SVM01/status
+    M-->>A: server/SVM01/status
+    Note over S,A: Server phát status sau khi lưu giao dịch<br/>và sau khi cập nhật telemetry.

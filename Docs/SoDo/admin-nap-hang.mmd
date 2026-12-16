@@ -1,0 +1,31 @@
+---
+config:
+  sequence:
+    actorMargin: 18
+    width: 95
+    mirrorActors: false
+    messageFontSize: 13
+    noteFontSize: 12
+---
+sequenceDiagram
+    autonumber
+    actor N as Nhân viên
+    participant A as VendingAdmin
+    participant M as Broker MQTT
+    participant S as VendingServer
+    participant Q as LocalDB
+    participant D as VendingDevice
+
+    N->>A: Bấm Nạp đầy hàng
+    A->>M: admin/SVM01/command<br/>RESTOCK, maKhay null
+    M->>S: admin/SVM01/command
+    S->>Q: sp_NapHang<br/>Nạp đầy và ghi lịch sử lệnh
+    S->>M: server/SVM01/command
+    M-->>D: server/SVM01/command
+    D->>D: Nạp đầy các khay mô phỏng<br/>Lưu trạng thái cục bộ
+    D->>M: device/SVM01/telemetry
+    M->>S: device/SVM01/telemetry
+    S->>Q: sp_CapNhatMayBan<br/>sp_CapNhatKhayHang<br/>sp_LayTrangThaiMay
+    S->>M: server/SVM01/status
+    M-->>A: server/SVM01/status
+    Note over A,S: Server cũng phát status ngay sau khi gửi lệnh.

@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0D1C2E">
+    <title>Smart Vending Machine</title>
+    <style>
+        /* Bảng màu dùng chung với VendingAdmin. */
+        :root {
+            --toi: #0D1C2E; --chinh: #1A2E4B; --nen: #F4F8FB; --vien: #DCE3EA; --ray: #E5E9EC;
+            --chu: #16263B; --chu-phu: #5B6B7F; --chu-tren-toi: #B6C3D4;
+            --do: #DC2626; --do-nen: #FDE4E4; --do-chu: #B91C1C;
+            --cam: #E59A1C; --cam-nen: #FEF0D2; --cam-chu: #92500A; --xanh-nen: #DDF5E7; --xanh-chu: #15703C;
+        }
+        * { box-sizing: border-box; margin: 0; }
+        [hidden] { display: none !important; }
+        body { background: var(--nen); color: var(--chu); font: 15px/1.4 "Segoe UI", system-ui, sans-serif; }
+        h1, h2 { font-size: 19px; line-height: 1.25; }
+        h3 { font-size: 15px; margin: 18px 0 8px; }
+        ul { list-style: none; padding: 0; }
+
+        header { position: sticky; top: 0; z-index: 2; background: var(--toi); color: #fff; padding-top: env(safe-area-inset-top); }
+        header > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 760px; margin: auto; padding: 12px 16px; }
+        header p { color: var(--chu-tren-toi); font-size: 13px; }
+        main { max-width: 760px; margin: auto; padding: 14px 16px 24px; }
+
+        button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--chinh); border-radius: 8px; background: var(--chinh); color: #fff; font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+        button:active { opacity: .75; }
+        button:disabled { opacity: .45; cursor: default; }
+        button.phu { background: #fff; border-color: #C3CEDA; color: var(--chu); }
+        button.chu { flex: none; background: none; border-color: transparent; color: #fff; padding: 8px 0 8px 12px; }
+        :focus-visible { outline: 3px solid #60A5FA; outline-offset: 2px; }
+
+        .loi { margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; border-left: 5px solid var(--do); background: var(--do-nen); color: var(--do-chu); font-weight: 600; }
+        .loi:empty { display: none; }
+        .the { background: #fff; border: 1px solid var(--vien); border-radius: 10px; }
+        .ma { display: inline-block; min-width: 30px; padding: 2px 6px; border-radius: 5px; background: var(--toi); color: #fff; font-size: 13px; font-weight: 700; text-align: center; }
+        .nhan { padding: 2px 8px; border-radius: 5px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+        .nhan:empty { display: none; }
+        .nhan.sap-het { background: var(--cam-nen); color: var(--cam-chu); }
+        .nhan.het { background: var(--do-nen); color: var(--do-chu); }
+        .nhan.ket { background: var(--do); color: #fff; }
+
+        /* Trang khách */
+        #danh-sach-khay { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(130px, 22%), 1fr)); gap: 12px; }
+        #danh-sach-khay li { position: relative; display: flex; flex-direction: column; padding: 10px 12px 12px; }
+        #danh-sach-khay .dau { display: flex; justify-content: space-between; align-items: center; min-height: 24px; }
+        #danh-sach-khay img { display: block; height: 136px; aspect-ratio: 1 / 2; margin: 2px auto 10px; }
+        #danh-sach-khay .ten { font-weight: 600; }
+        #danh-sach-khay .gia { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; margin-top: auto; padding-top: 4px; }
+        #danh-sach-khay .gia b { font-size: 16px; }
+        #danh-sach-khay .ton { color: var(--chu-phu); font-size: 13.5px; }
+        #danh-sach-khay .khong-ban img { opacity: .3; }
+        #danh-sach-khay .khong-ban .ten, #danh-sach-khay .khong-ban b { color: var(--chu-phu); }
+
+        /* Đăng nhập */
+        #khu-dang-nhap { max-width: 420px; margin: 16px auto 0; padding: 20px; }
+        #khu-dang-nhap p { margin-top: 14px; }
+        #khu-dang-nhap label { display: block; margin-bottom: 4px; color: var(--chu-phu); }
+        /* Chữ từ 16px để iPhone không tự phóng to khi nhập. */
+        #khu-dang-nhap input { width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid #C3CEDA; border-radius: 8px; color: var(--chu); font: inherit; font-size: 16px; }
+        #khu-dang-nhap button { width: 100%; margin-top: 18px; }
+        #loi-dang-nhap { color: var(--do-chu); font-weight: 600; text-align: center; }
+        #loi-dang-nhap:empty { display: none; }
+
+        /* Quản lý */
+        dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+        dl > div { padding: 10px 14px; }
+        dt { color: var(--chu-phu); font-size: 13px; }
+        dd { font-size: 22px; font-weight: 700; }
+        #trang-thai { display: inline-block; margin-top: 2px; padding: 1px 10px; border-radius: 6px; background: var(--ray); color: var(--chu-phu); font-size: 19px; }
+        #trang-thai.ONLINE { background: var(--xanh-nen); color: var(--xanh-chu); }
+        #trang-thai.WARNING { background: var(--cam-nen); color: var(--cam-chu); }
+        #trang-thai.ERROR { background: var(--do); color: #fff; }
+        dl .nong { border-color: var(--do); background: var(--do-nen); color: var(--do-chu); }
+        #canh-bao li { margin-bottom: 6px; padding: 10px 14px; border-radius: 8px; border-left: 5px solid var(--vien); background: #fff; color: var(--chu-phu); }
+        #canh-bao .WARNING { border-color: var(--cam); background: var(--cam-nen); color: var(--cam-chu); font-weight: 600; }
+        #canh-bao .CRITICAL { border-color: var(--do); background: var(--do-nen); color: var(--do-chu); font-weight: 700; }
+        #khay-quan-ly li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--ray); }
+        #khay-quan-ly li:last-child { border-bottom: 0; }
+        #khay-quan-ly .dau { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; min-height: 23px; }
+        #khay-quan-ly .muc { display: flex; align-items: center; gap: 10px; color: var(--chu-phu); font-size: 13.5px; }
+        #khay-quan-ly .thanh { flex: 1; height: 7px; border-radius: 4px; background: var(--ray); overflow: hidden; }
+        #khay-quan-ly .thanh i { display: block; height: 100%; border-radius: 4px; background: var(--chinh); transition: width .3s; }
+        #khay-quan-ly .thanh i.sap-het { background: var(--cam); }
+        #khay-quan-ly li.dang-ket { background: var(--do-nen); }
+        .thao-tac { position: sticky; bottom: 0; margin: 14px -16px -24px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--vien); }
+        .thao-tac div { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+        #ket-qua-lenh { margin-bottom: 8px; text-align: center; font-weight: 600; }
+        #ket-qua-lenh:empty { display: none; }
+    </style>
+</head>
+<body>
+    <header>
+        <div id="dau-khach">
+            <div>
+                <h1 id="ten-may">Smart Vending Machine</h1>
+                <p id="dia-diem"></p>
+            </div>
+            <button id="mo-dang-nhap" class="chu" type="button">Nhân viên</button>
+        </div>
+        <div id="dau-quan-ly" hidden>
+            <div>
+                <h2 id="tieu-de-quan-ly">Quản lý máy</h2>
+                <p id="nhan-vien"></p>
+            </div>
+            <button id="dang-xuat" class="chu" type="button">Đăng xuất</button>
+        </div>
+    </header>
+
+    <main>
+        <p id="loi-du-lieu" class="loi" role="alert"></p>
+
+        <section id="khu-khach" aria-labelledby="tieu-de-khay">
+            <h2 id="tieu-de-khay" hidden>Khay hàng</h2>
+            <ul id="danh-sach-khay"></ul>
+        </section>
+
+        <section id="khu-dang-nhap" class="the" aria-labelledby="tieu-de-dang-nhap" hidden>
+            <h2 id="tieu-de-dang-nhap">Đăng nhập nhân viên</h2>
+            <form id="dang-nhap">
+                <p><label for="ten-dang-nhap">Tên đăng nhập</label>
+                    <input id="ten-dang-nhap" name="tenDangNhap" autocomplete="username" autocapitalize="none" maxlength="50" required></p>
+                <p><label for="mat-khau">Mật khẩu</label>
+                    <input id="mat-khau" name="matKhau" type="password" autocomplete="current-password" maxlength="100" required></p>
+                <button type="submit">Đăng nhập</button>
+                <p id="loi-dang-nhap" role="alert"></p>
+            </form>
+        </section>
+
+        <section id="quan-ly" aria-labelledby="tieu-de-quan-ly" hidden>
+            <dl>
+                <div class="the"><dt>Trạng thái</dt><dd id="trang-thai">—</dd></div>
+                <div class="the"><dt>Nhiệt độ</dt><dd id="nhiet-do">—</dd></div>
+                <div class="the"><dt>Giao dịch hôm nay</dt><dd id="giao-dich">—</dd></div>
+                <div class="the"><dt>Doanh thu hôm nay</dt><dd id="doanh-thu">—</dd></div>
+            </dl>
+            <h3>Cảnh báo chưa xử lý</h3>
+            <ul id="canh-bao"></ul>
+            <h3>Tồn kho</h3>
+            <ul id="khay-quan-ly" class="the"></ul>
+            <div class="thao-tac">
+                <p id="ket-qua-lenh" role="status"></p>
+                <div>
+                    <button id="nap-hang" class="lenh" type="button">Nạp đầy tất cả</button>
+                    <button id="reset-loi" class="lenh phu" type="button">Reset lỗi</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const maMay = "SVM01";
+        const api = location.protocol === "file:" ? "http://localhost:5000/api" : "/api";
+        const duongDanMay = "/may-ban/" + maMay;
+        const khoaDangNhap = "SmartVendingNhanVien";
+        const tien = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
+        const layPhanTu = id => document.getElementById(id);
+        const datChu = (phanTu, chu) => { if (phanTu.textContent !== String(chu)) phanTu.textContent = chu; };
+        const hienChu = (id, chu) => datChu(layPhanTu(id), chu);
+        let nhanVien = docNhanVien();
+        let dangMoDangNhap = false;
+        let dangTai = false;
+        let dangGuiLenh = false;
+
+        function docNhanVien() {
+            try {
+                const daLuu = JSON.parse(localStorage.getItem(khoaDangNhap));
+                return Number.isInteger(daLuu?.id) && daLuu.id > 0 ? daLuu : null;
+            } catch {
+                return null;
+            }
+        }
+
+        function doiNhanVien(nguoi) {
+            nhanVien = nguoi;
+            try {
+                if (nguoi) localStorage.setItem(khoaDangNhap, JSON.stringify(nguoi));
+                else localStorage.removeItem(khoaDangNhap);
+            } catch {
+                // Vẫn giữ đăng nhập trong trang hiện tại nếu trình duyệt chặn lưu trữ.
+            }
+            dangMoDangNhap = false;
+            hienDangNhap();
+        }
+
+        // Mỗi lúc chỉ hiện một trong ba màn: khách, đăng nhập, quản lý.
+        function hienDangNhap() {
+            layPhanTu("dau-khach").hidden = Boolean(nhanVien);
+            layPhanTu("dau-quan-ly").hidden = !nhanVien;
+            layPhanTu("khu-khach").hidden = Boolean(nhanVien) || dangMoDangNhap;
+            layPhanTu("khu-dang-nhap").hidden = Boolean(nhanVien) || !dangMoDangNhap;
+            layPhanTu("quan-ly").hidden = !nhanVien;
+            hienChu("mo-dang-nhap", dangMoDangNhap ? "Quay lại" : "Nhân viên");
+            hienChu("nhan-vien", nhanVien ? nhanVien.hoTen + " (" + nhanVien.vaiTro + ")" : "");
+            hienChu("ket-qua-lenh", "");
+            hienChu("loi-dang-nhap", "");
+            scrollTo(0, 0);
+        }
+
+        async function goiApi(duongDan, duLieu) {
+            const tuyChon = duLieu === undefined ? undefined : {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(duLieu)
+            };
+            let phanHoi;
+            try {
+                phanHoi = await fetch(api + duongDan, tuyChon);
+            } catch {
+                throw new Error("Không kết nối được với Server.");
+            }
+            const ketQua = await phanHoi.json().catch(() => null);
+            if (!phanHoi.ok) throw new Error(ketQua?.thongBao || "Yêu cầu thất bại (" + phanHoi.status + ").");
+            return ketQua;
+        }
+
+        function tao(the, lop, ...con) {
+            const phanTu = document.createElement(the);
+            if (lop) phanTu.className = lop;
+            phanTu.append(...con);
+            return phanTu;
+        }
+
+        function tinhTrang(item) {
+            if (item.biKet) return ["ket", "Kẹt"];
+            if (item.tonKho === 0) return ["het", "Hết hàng"];
+            return item.tonKho <= 2 ? ["sap-het", "Sắp hết"] : ["", ""];
+        }
+
+        function taoTheKhach(ma) {
+            const anh = tao("img");
+            anh.alt = "";
+            anh.src = "anh/" + ma.toLowerCase() + ".png";
+            anh.onerror = () => { anh.style.visibility = "hidden"; };
+            const o = { nhan: tao("span", "nhan"), ten: tao("div", "ten"), gia: tao("b"), ton: tao("span", "ton") };
+            o.dong = tao("li", "the", tao("div", "dau", tao("span", "ma", ma), o.nhan), anh, o.ten, tao("div", "gia", o.gia, o.ton));
+            o.capNhat = item => {
+                datChu(o.gia, tien.format(item.gia));
+                datChu(o.ton, "Còn " + item.tonKho + "/" + item.sucChua);
+                o.dong.classList.toggle("khong-ban", item.tonKho === 0 || item.biKet);
+            };
+            return o;
+        }
+
+        function taoDongQuanLy(ma) {
+            const nut = tao("button", "lenh phu", "Nạp");
+            nut.type = "button";
+            nut.setAttribute("aria-label", "Nạp khay " + ma);
+            nut.disabled = dangGuiLenh;
+            nut.addEventListener("click", () => guiLenh("RESTOCK", ma));
+            const o = { nhan: tao("span", "nhan"), ten: tao("span"), ton: tao("span"), muc: tao("i") };
+            o.dong = tao("li", "", tao("span", "ma", ma),
+                tao("div", "", tao("div", "dau", o.ten, o.nhan), tao("div", "muc", tao("div", "thanh", o.muc), o.ton)), nut);
+            o.capNhat = item => {
+                datChu(o.ton, item.tonKho + "/" + item.sucChua);
+                o.muc.style.width = item.tonKho / item.sucChua * 100 + "%";
+                o.muc.className = item.tonKho <= 2 ? "sap-het" : "";
+                o.dong.classList.toggle("dang-ket", item.biKet);
+            };
+            return o;
+        }
+
+        // Giữ nguyên các dòng và chỉ đổi số liệu, để nút Nạp không bị tạo lại giữa lúc đang bấm.
+        function taoDanhSach(id, taoDong) {
+            const cacDong = new Map();
+            return khay => {
+                if (khay.length !== cacDong.size || khay.some(item => !cacDong.has(item.ma))) {
+                    cacDong.clear();
+                    for (const item of khay) cacDong.set(item.ma, taoDong(item.ma));
+                    layPhanTu(id).replaceChildren(...Array.from(cacDong.values(), o => o.dong));
+                }
+                for (const item of khay) {
+                    const o = cacDong.get(item.ma);
+                    const [lop, chu] = tinhTrang(item);
+                    o.nhan.className = "nhan " + lop;
+                    datChu(o.nhan, chu);
+                    datChu(o.ten, item.tenSanPham);
+                    o.capNhat(item);
+                }
+            };
+        }
+        const hienKhayKhach = taoDanhSach("danh-sach-khay", taoTheKhach);
+        const hienKhayQuanLy = taoDanhSach("khay-quan-ly", taoDongQuanLy);
+
+        function hienQuanLy(trangThai, canhBao) {
+            hienChu("trang-thai", trangThai.trangThai);
+            layPhanTu("trang-thai").className = trangThai.trangThai;
+            hienChu("nhiet-do", trangThai.nhietDo + " °C");
+            layPhanTu("nhiet-do").parentElement.classList.toggle("nong", trangThai.nhietDo > 10);
+            hienChu("giao-dich", trangThai.soGiaoDichHomNay);
+            hienChu("doanh-thu", tien.format(trangThai.doanhThuHomNay));
+            const dong = canhBao.map(item => tao("li", item.mucDo, item.mucDo + " · " + item.noiDung));
+            layPhanTu("canh-bao").replaceChildren(...(dong.length ? dong : [tao("li", "", "Không có cảnh báo chưa xử lý.")]));
+        }
+
+        async function taiDuLieu() {
+            if (dangTai) return;
+            dangTai = true;
+            const nguoi = nhanVien;
+            try {
+                const [danhSachMay, khay] = await Promise.all([goiApi("/may-ban"), goiApi(duongDanMay + "/khay")]);
+                const may = danhSachMay.find(item => item.ma === maMay);
+                hienChu("ten-may", may?.ten || "Smart Vending Machine");
+                hienChu("dia-diem", may?.diaDiem || "");
+                hienKhayKhach(khay);
+                hienKhayQuanLy(khay);
+                if (nguoi && nguoi === nhanVien) {
+                    const [trangThai, canhBao] = await Promise.all([
+                        goiApi(duongDanMay + "/trang-thai"),
+                        goiApi(duongDanMay + "/canh-bao?chuaXuLy=true")
+                    ]);
+                    if (nguoi === nhanVien) hienQuanLy(trangThai, canhBao);
+                }
+                hienChu("loi-du-lieu", "");
+            } catch (loi) {
+                hienChu("loi-du-lieu", loi.message);
+            } finally {
+                dangTai = false;
+            }
+        }
+
+        layPhanTu("mo-dang-nhap").addEventListener("click", () => {
+            dangMoDangNhap = !dangMoDangNhap;
+            hienDangNhap();
+            if (dangMoDangNhap) layPhanTu("ten-dang-nhap").focus();
+        });
+
+        layPhanTu("dang-nhap").addEventListener("submit", async event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const nut = form.querySelector("button");
+            nut.disabled = true;
+            hienChu("loi-dang-nhap", "");
+            try {
+                const duLieu = Object.fromEntries(new FormData(form));
+                doiNhanVien(await goiApi("/dang-nhap", duLieu));
+                form.reset();
+                await taiDuLieu();
+            } catch (loi) {
+                hienChu("loi-dang-nhap", loi.message);
+            } finally {
+                nut.disabled = false;
+            }
+        });
+
+        layPhanTu("dang-xuat").addEventListener("click", () => doiNhanVien(null));
+
+        function khoaNutLenh(khoa) {
+            dangGuiLenh = khoa;
+            for (const nut of document.querySelectorAll("button.lenh")) nut.disabled = khoa;
+        }
+
+        async function guiLenh(hanhDong, maKhay = null) {
+            if (!nhanVien || dangGuiLenh) return;
+            const nguoi = nhanVien;
+            khoaNutLenh(true);
+            hienChu("ket-qua-lenh", "Đang gửi lệnh…");
+            try {
+                await goiApi(duongDanMay + "/lenh", { hanhDong, maKhay, nhanVienId: nguoi.id });
+                if (nguoi === nhanVien) hienChu("ket-qua-lenh", maKhay ? "Đã gửi lệnh nạp khay " + maKhay + "." : "Đã gửi lệnh.");
+                await taiDuLieu();
+            } catch (loi) {
+                if (nguoi === nhanVien) hienChu("ket-qua-lenh", loi.message);
+            } finally {
+                khoaNutLenh(false);
+            }
+        }
+
+        layPhanTu("nap-hang").addEventListener("click", () => guiLenh("RESTOCK"));
+        layPhanTu("reset-loi").addEventListener("click", () => guiLenh("RESET_ERROR"));
+        hienDangNhap();
+        taiDuLieu();
+        setInterval(taiDuLieu, 3000);
+    </script>
+</body>
+</html>

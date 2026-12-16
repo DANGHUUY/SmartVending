@@ -1,0 +1,298 @@
+<Window x:Class="VendingDevice.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:VendingDevice"
+        Title="VendingDevice · SVM01" Width="1380" Height="850" MinWidth="900" MinHeight="520"
+        WindowStartupLocation="CenterScreen" Background="#EEF2F7">
+    <Window.Resources>
+        <local:TinhTrangKhay x:Key="TinhTrangKhay" />
+
+        <Style x:Key="NutManHinh" TargetType="Button">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Vien" Background="{TemplateBinding Background}" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Vien" Property="Opacity" Value="0.85" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Vien" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Chai rơi khuất xuống đáy tủ, rồi nằm ngang và nảy nhẹ trong khay nhận. -->
+        <Storyboard x:Key="ChaiRoi">
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ChaiTrongTu" Storyboard.TargetProperty="Opacity">
+                <DiscreteDoubleKeyFrame KeyTime="0:0:0" Value="1" />
+                <DiscreteDoubleKeyFrame KeyTime="0:0:0.6" Value="0" />
+            </DoubleAnimationUsingKeyFrames>
+            <DoubleAnimation Storyboard.TargetName="ChaiTrongTu" Duration="0:0:0.6" From="0" To="600"
+                             Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)">
+                <DoubleAnimation.EasingFunction><QuadraticEase EasingMode="EaseIn" /></DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="ChaiTrongTu" Duration="0:0:0.6" From="0" To="14"
+                             Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(RotateTransform.Angle)" />
+
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ChaiTrongKhay" Storyboard.TargetProperty="Opacity">
+                <DiscreteDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                <DiscreteDoubleKeyFrame KeyTime="0:0:0.5" Value="1" />
+                <DiscreteDoubleKeyFrame KeyTime="0:0:5" Value="1" />
+                <LinearDoubleKeyFrame KeyTime="0:0:5.5" Value="0" />
+            </DoubleAnimationUsingKeyFrames>
+            <DoubleAnimation Storyboard.TargetName="ChaiTrongKhay" BeginTime="0:0:0.5" Duration="0:0:0.9" From="-100" To="0"
+                             Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)">
+                <DoubleAnimation.EasingFunction><BounceEase Bounces="2" Bounciness="3.5" EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="ChaiTrongKhay" BeginTime="0:0:0.5" Duration="0:0:0.5" From="80" To="90"
+                             Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(RotateTransform.Angle)" />
+        </Storyboard>
+    </Window.Resources>
+
+    <Grid Margin="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="270" />
+        </Grid.ColumnDefinitions>
+
+        <Viewbox Stretch="Uniform">
+            <!-- Mọi tọa độ tính theo cỡ ảnh may.png. -->
+            <Canvas x:Name="KhungMay" Width="1096" Height="822" ClipToBounds="True">
+                <Image x:Name="AnhMay" Width="1096" Height="822" RenderOptions.BitmapScalingMode="HighQuality" />
+
+                <ItemsControl x:Name="LuoiKhay" Canvas.Left="62" Canvas.Top="90.4" Width="670" Height="570.8" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Rows="2" Columns="4" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <!-- Nút bị khóa khi hết hàng hoặc kẹt, nên bắt chuột ở khung bọc ngoài. -->
+                            <Grid Background="Transparent" MouseEnter="Khay_MouseEnter" MouseLeave="Khay_MouseLeave">
+                                <Button Tag="{Binding}" IsEnabled="{Binding CoTheMua}" Click="ChonKhay_Click"
+                                        AutomationProperties.AutomationId="{Binding Ma}" AutomationProperties.Name="{Binding Ten}"
+                                        ToolTip="{Binding Ten}" Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Grid x:Name="Goc" Background="Transparent">
+                                                <Grid.Tag>
+                                                    <MultiBinding Converter="{StaticResource TinhTrangKhay}">
+                                                        <Binding />
+                                                        <Binding Path="ThongTinTon" />
+                                                    </MultiBinding>
+                                                </Grid.Tag>
+                                                <Ellipse Width="96" Height="12" VerticalAlignment="Top" Margin="0,239,0,0">
+                                                    <Ellipse.Fill>
+                                                        <RadialGradientBrush>
+                                                            <GradientStop Color="#70000000" Offset="0" />
+                                                            <GradientStop Color="#00000000" Offset="1" />
+                                                        </RadialGradientBrush>
+                                                    </Ellipse.Fill>
+                                                </Ellipse>
+                                                <Image x:Name="Chai" Width="123.3" Height="246.6" VerticalAlignment="Top"
+                                                       Loaded="AnhKhay_Loaded" RenderOptions.BitmapScalingMode="HighQuality"
+                                                       RenderTransformOrigin="0.5,1">
+                                                    <Image.RenderTransform>
+                                                        <TransformGroup>
+                                                            <RotateTransform />
+                                                            <TranslateTransform />
+                                                        </TransformGroup>
+                                                    </Image.RenderTransform>
+                                                </Image>
+
+                                                <Border x:Name="BangHet" Visibility="Collapsed" Background="#E6334155" CornerRadius="4"
+                                                        Padding="10,4" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,140,0,0">
+                                                    <TextBlock Text="HẾT HÀNG" Foreground="White" FontWeight="Bold" FontSize="16" />
+                                                </Border>
+
+                                                <Ellipse x:Name="Den" Width="20" Height="20" Fill="#FF1F1F" Stroke="White" StrokeThickness="2"
+                                                         Opacity="0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,18,0">
+                                                    <Ellipse.Effect><DropShadowEffect Color="Red" BlurRadius="22" ShadowDepth="0" /></Ellipse.Effect>
+                                                </Ellipse>
+
+                                                <Border x:Name="Nhan" Background="White" BorderBrush="{Binding Mau}" BorderThickness="0,0,0,3"
+                                                        CornerRadius="4" Height="30" Margin="5,250,5,0" Padding="6,0" VerticalAlignment="Top">
+                                                    <DockPanel TextElement.FontSize="14" TextElement.Foreground="#0F172A">
+                                                        <TextBlock Text="{Binding Ma}" FontWeight="Bold" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="Ton" DockPanel.Dock="Right" Text="{Binding ThongTinTon}"
+                                                                   Foreground="#475569" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding GiaHienThi}" FontWeight="SemiBold"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                </Border>
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Trigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard FillBehavior="Stop">
+                                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Chai"
+                                                                    Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(RotateTransform.Angle)">
+                                                                    <EasingDoubleKeyFrame KeyTime="0:0:0.12" Value="-6" />
+                                                                    <EasingDoubleKeyFrame KeyTime="0:0:0.3" Value="5" />
+                                                                    <EasingDoubleKeyFrame KeyTime="0:0:0.46" Value="-3" />
+                                                                    <EasingDoubleKeyFrame KeyTime="0:0:0.6" Value="2" />
+                                                                    <EasingDoubleKeyFrame KeyTime="0:0:0.72" Value="0" />
+                                                                </DoubleAnimationUsingKeyFrames>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.EnterActions>
+                                                </Trigger>
+                                                <Trigger SourceName="Goc" Property="Tag" Value="Het">
+                                                    <Setter TargetName="BangHet" Property="Visibility" Value="Visible" />
+                                                    <Setter TargetName="Ton" Property="Foreground" Value="#B91C1C" />
+                                                    <Trigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard><DoubleAnimation Storyboard.TargetName="Chai" Storyboard.TargetProperty="Opacity" To="0.3" Duration="0:0:0.6" /></Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.EnterActions>
+                                                    <Trigger.ExitActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard><DoubleAnimation Storyboard.TargetName="Chai" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.3" /></Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.ExitActions>
+                                                </Trigger>
+                                                <Trigger SourceName="Goc" Property="Tag" Value="Ket">
+                                                    <Setter TargetName="Nhan" Property="Background" Value="#FEE2E2" />
+                                                    <Setter TargetName="Nhan" Property="BorderBrush" Value="#DC2626" />
+                                                    <Setter TargetName="Ton" Property="Foreground" Value="#B91C1C" />
+                                                    <Setter TargetName="Ton" Property="FontWeight" Value="Bold" />
+                                                    <Trigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard FillBehavior="Stop">
+                                                                <DoubleAnimation Storyboard.TargetName="Chai" From="-4" To="4" Duration="0:0:0.06"
+                                                                                 AutoReverse="True" RepeatBehavior="0:0:1.5"
+                                                                                 Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.X)" />
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                        <BeginStoryboard x:Name="NhayDen">
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetName="Den" Storyboard.TargetProperty="Opacity"
+                                                                                 From="1" To="0.15" Duration="0:0:0.45" AutoReverse="True" RepeatBehavior="Forever" />
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.EnterActions>
+                                                    <Trigger.ExitActions><RemoveStoryboard BeginStoryboardName="NhayDen" /></Trigger.ExitActions>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Canvas IsHitTestVisible="False" Width="1096" Height="822">
+                    <Canvas.Clip><RectangleGeometry Rect="58,55,678,597" /></Canvas.Clip>
+                    <Image x:Name="ChaiTrongTu" Width="123.3" Height="246.6" Opacity="0" RenderTransformOrigin="0.5,0.6"
+                           RenderOptions.BitmapScalingMode="HighQuality">
+                        <Image.RenderTransform>
+                            <TransformGroup><RotateTransform /><TranslateTransform /></TransformGroup>
+                        </Image.RenderTransform>
+                    </Image>
+                </Canvas>
+                <Canvas IsHitTestVisible="False" Width="1096" Height="822">
+                    <Canvas.Clip><RectangleGeometry Rect="98,712,594,90" /></Canvas.Clip>
+                    <Image x:Name="ChaiTrongKhay" Canvas.Top="654" Width="102" Height="204" Opacity="0" RenderTransformOrigin="0.5,0.5"
+                           RenderOptions.BitmapScalingMode="HighQuality">
+                        <Image.RenderTransform>
+                            <TransformGroup><RotateTransform Angle="90" /><TranslateTransform /></TransformGroup>
+                        </Image.RenderTransform>
+                    </Image>
+                </Canvas>
+
+                <DockPanel Canvas.Left="855" Canvas.Top="181" Width="181" Height="329" LastChildFill="False"
+                           TextElement.Foreground="White" TextElement.FontSize="13">
+                    <TextBlock x:Name="ThongDiepMay" DockPanel.Dock="Top" TextWrapping="Wrap" TextAlignment="Center"
+                               FontWeight="SemiBold" Margin="8,6,8,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="13" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=ThanhToanPanel}" Value="Collapsed">
+                                        <Setter Property="FontSize" Value="18" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <StackPanel x:Name="ThanhToanPanel" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="8,0,8,6">
+                        <TextBlock x:Name="ChiTietDon" TextWrapping="Wrap" TextAlignment="Center" Foreground="#FDE68A" FontWeight="SemiBold" />
+                        <TextBlock x:Name="MaDon" TextAlignment="Center" Foreground="#CBD5E1" Margin="0,1,0,0" />
+                        <DockPanel Margin="0,5">
+                            <ComboBox x:Name="PhuongThuc" SelectedIndex="0" SelectionChanged="PhuongThuc_SelectionChanged"
+                                      Width="78" Foreground="Black" AutomationProperties.Name="Phương thức thanh toán">
+                                <ComboBoxItem Content="VietQR" />
+                                <ComboBoxItem Content="MoMo" />
+                            </ComboBox>
+                            <TextBlock Text="QR mô phỏng" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border Background="White" CornerRadius="4" Padding="4" HorizontalAlignment="Center">
+                            <Image x:Name="AnhQr" Width="108" Height="108" Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="QR mô phỏng" />
+                        </Border>
+                        <Grid Margin="0,7,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="50" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="DaThanhToan" Content="Đã thanh toán" Click="ThanhToan_Click"
+                                    Style="{StaticResource NutManHinh}" Background="#16A34A" />
+                            <Button x:Name="HuyDon" Grid.Column="1" Content="Hủy" Click="Huy_Click" Margin="5,0,0,0"
+                                    Style="{StaticResource NutManHinh}" Background="#DC2626" />
+                        </Grid>
+                    </StackPanel>
+                </DockPanel>
+
+                <StackPanel x:Name="XemNhanh" Canvas.Left="863" Canvas.Top="191" Width="165" Visibility="Collapsed"
+                            IsHitTestVisible="False" TextElement.Foreground="White">
+                    <TextBlock Text="{Binding Ma, StringFormat=Khay {0}}" FontSize="14" Foreground="#CBD5E1" TextAlignment="Center" />
+                    <TextBlock Text="{Binding Ten}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"
+                               TextAlignment="Center" Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding GiaHienThi}" FontSize="26" FontWeight="Bold" Foreground="#FDE68A"
+                               TextAlignment="Center" Margin="0,16,0,0" />
+                    <TextBlock Text="Tồn kho" FontSize="14" Foreground="#CBD5E1" TextAlignment="Center" Margin="0,16,0,0" />
+                    <TextBlock Text="{Binding ThongTinTon}" FontSize="20" FontWeight="SemiBold" TextAlignment="Center" />
+                </StackPanel>
+            </Canvas>
+        </Viewbox>
+
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="14,0,0,0">
+            <StackPanel TextElement.FontSize="13">
+                <TextBlock Text="Máy bán nước SVM01" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <DockPanel>
+                    <TextBlock x:Name="ChamMqtt" Text="●" Foreground="DarkRed" Margin="0,0,6,0" />
+                    <TextBlock x:Name="TrangThaiMqtt" Text="Đang kết nối MQTT…" TextWrapping="Wrap" />
+                </DockPanel>
+                <TextBlock x:Name="SoGoi" TextWrapping="Wrap" Margin="0,4" />
+                <TextBlock x:Name="TrangThaiMay" TextWrapping="Wrap" />
+                <TextBlock x:Name="CamBienQuang" TextWrapping="Wrap" Margin="0,4" />
+
+                <GroupBox Header="Giả lập" Margin="0,12,0,0" Background="White">
+                    <StackPanel Margin="8">
+                        <CheckBox x:Name="KetKhiNha" Content="Giả lập kẹt khi nhả" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10">
+                            <ComboBox x:Name="ChonKhayKet" DisplayMemberPath="Ma" SelectedIndex="0" Width="65"
+                                      AutomationProperties.Name="Khay giả lập kẹt" />
+                            <Button x:Name="TaoKet" Content="Giả lập kẹt khay" Click="TaoKet_Click" Margin="6,0,0,0" Padding="8,3" />
+                        </StackPanel>
+                        <TextBlock x:Name="NhietDoHienThi" />
+                        <Slider x:Name="NhietDo" Minimum="2" Maximum="20" TickFrequency="0.5" IsSnapToTickEnabled="True"
+                                Value="5.5" ValueChanged="NhietDo_ValueChanged" AutomationProperties.Name="Nhiệt độ mô phỏng" />
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

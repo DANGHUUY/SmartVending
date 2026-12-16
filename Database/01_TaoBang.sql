@@ -1,0 +1,112 @@
+-- Chọn database SmartVending trước khi chạy. Chạy lại sẽ xóa dữ liệu cũ.
+IF DB_NAME() <> N'SmartVending'
+BEGIN
+    PRINT N'Hãy chọn database SmartVending.';
+    SET NOEXEC ON;
+END;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+DROP TABLE IF EXISTS dbo.LenhDieuKhien;
+DROP TABLE IF EXISTS dbo.CanhBao;
+DROP TABLE IF EXISTS dbo.GiaoDich;
+DROP TABLE IF EXISTS dbo.PhanCong;
+DROP TABLE IF EXISTS dbo.NhanVien;
+DROP TABLE IF EXISTS dbo.KhayHang;
+DROP TABLE IF EXISTS dbo.SanPham;
+DROP TABLE IF EXISTS dbo.MayBan;
+GO
+
+CREATE TABLE dbo.MayBan (
+    Id INT IDENTITY(1,1) PRIMARY KEY
+    ,Ma VARCHAR(20) NOT NULL UNIQUE
+    ,Ten NVARCHAR(100) NOT NULL
+    ,DiaDiem NVARCHAR(255)
+    ,NhietDo FLOAT NOT NULL DEFAULT 5
+    ,TrangThai VARCHAR(20) NOT NULL DEFAULT 'OFFLINE'
+    ,LanCuoiOnline DATETIME
+    ,CHECK (TrangThai IN ('ONLINE', 'WARNING', 'ERROR', 'OFFLINE'))
+);
+
+CREATE TABLE dbo.SanPham (
+    Id INT IDENTITY(1,1) PRIMARY KEY
+    ,Ten NVARCHAR(100) NOT NULL
+    ,Gia INT NOT NULL CHECK (Gia >= 0)
+    ,HinhAnh NVARCHAR(255)
+);
+
+CREATE TABLE dbo.KhayHang (
+    Id INT IDENTITY(1,1) PRIMARY KEY
+    ,MayBanId INT NOT NULL
+    ,SanPhamId INT NOT NULL
+    ,Ma VARCHAR(5) NOT NULL
+    ,TonKho INT NOT NULL DEFAULT 0
+    ,SucChua INT NOT NULL DEFAULT 8
+    ,BiKet BIT NOT NULL DEFAULT 0
+    ,FOREIGN KEY (MayBanId) REFERENCES dbo.MayBan(Id)
+    ,FOREIGN KEY (SanPhamId) REFERENCES dbo.SanPham(Id)
+    ,CONSTRAINT UQ_KhayHang_May_Ma UNIQUE (MayBanId, Ma)
+    ,CHECK (SucChua > 0 AND TonKho >= 0 AND TonKho <= SucChua)
+);
+
+CREATE TABLE dbo.NhanVien (
+    Id INT IDENTITY(1,1) PRIMARY KEY
+    ,HoTen NVARCHAR(100) NOT NULL
+    ,TenDangNhap VARCHAR(50) NOT NULL UNIQUE
+    ,MatKhau VARBINARY(32) NOT NULL
+    ,VaiTro VARCHAR(10) NOT NULL CHECK (VaiTro IN ('ADMIN', 'NHANVIEN'))
+    ,SoDienThoai VARCHAR(20)
+);
+
+CREATE TABLE dbo.PhanCong (
+    Id INT IDENTITY(1,1) PRIMARY KEY
+    ,NhanVienId INT NOT NULL
+    ,MayBanId INT NOT NULL
+    ,FOREIGN KEY (NhanVienId) REFERENCES dbo.NhanVien(Id)
+    ,FOREIGN KEY (MayBanId) REFERENCES dbo.MayBan(Id)
+    ,UNIQUE (NhanVienId, MayBanId)
+);
+
+CREATE TABLE dbo.GiaoDich (
+    Id INT IDENTITY(1,1) PRIMARY KEY
+    ,Ma VARCHAR(30) NOT NULL UNIQUE
+    ,MayBanId INT NOT NULL
+    ,KhayHangId INT NOT NULL
+    ,SoTien INT NOT NULL CHECK (SoTien >= 0)
+    ,PhuongThuc VARCHAR(10) NOT NULL CHECK (PhuongThuc IN ('VietQR', 'MoMo'))
+    ,ThoiGian DATETIME NOT NULL DEFAULT GETDATE()
+    ,FOREIGN KEY (MayBanId) REFERENCES dbo.MayBan(Id)
+    ,FOREIGN KEY (KhayHangId) REFERENCES dbo.KhayHang(Id)
+);
+
+CREATE TABLE dbo.CanhBao (
+    Id INT IDENTITY(1,1) PRIMARY KEY
+    ,MayBanId INT NOT NULL
+    ,KhayHangId INT NULL
+    ,Loai VARCHAR(20) NOT NULL CHECK (Loai IN ('JAM', 'OVERHEAT', 'LOW_STOCK', 'OUT_OF_STOCK'))
+    ,MucDo VARCHAR(10) NOT NULL CHECK (MucDo IN ('WARNING', 'CRITICAL'))
+    ,NoiDung NVARCHAR(500) NOT NULL
+    ,DaXuLy BIT NOT NULL DEFAULT 0
+    ,ThoiGian DATETIME NOT NULL DEFAULT GETDATE()
+    ,FOREIGN KEY (MayBanId) REFERENCES dbo.MayBan(Id)
+    ,FOREIGN KEY (KhayHangId) REFERENCES dbo.KhayHang(Id)
+    ,CHECK ((Loai = 'OVERHEAT' AND KhayHangId IS NULL) OR (Loai <> 'OVERHEAT' AND KhayHangId IS NOT NULL))
+);
+
+CREATE TABLE dbo.LenhDieuKhien (
+    Id INT IDENTITY(1,1) PRIMARY KEY
+    ,MayBanId INT NOT NULL
+    ,NhanVienId INT NOT NULL
+    ,HanhDong VARCHAR(20) NOT NULL CHECK (HanhDong IN ('RESTOCK', 'RESET_ERROR'))
+    ,MaKhay VARCHAR(5) NULL
+    ,ThoiGian DATETIME NOT NULL DEFAULT GETDATE()
+    ,FOREIGN KEY (MayBanId) REFERENCES dbo.MayBan(Id)
+    ,FOREIGN KEY (NhanVienId) REFERENCES dbo.NhanVien(Id)
+);
+
+COMMIT TRANSACTION;
+GO
+
+SET NOEXEC OFF;

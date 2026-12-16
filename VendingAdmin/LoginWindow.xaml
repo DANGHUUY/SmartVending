@@ -1,0 +1,25 @@
+<Window x:Class="VendingAdmin.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="VendingAdmin · Đăng nhập" Width="440" Height="490" MinWidth="360" MinHeight="470"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Nen}"
+        Foreground="{StaticResource Chu}" FontSize="14">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource NenToi}" Padding="20,24">
+            <StackPanel>
+                <TextBlock Text="Smart Vending" FontSize="26" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+                <TextBlock Text="Quản lý máy bán nước" Foreground="{StaticResource ChuTrenToi}" HorizontalAlignment="Center" Margin="0,3,0,0" />
+            </StackPanel>
+        </Border>
+        <StackPanel Margin="36,24,36,12">
+            <Label Content="Tên đăng nhập" Target="{Binding ElementName=TenDangNhap}" />
+            <TextBox x:Name="TenDangNhap" MaxLength="50" Margin="0,0,0,14" />
+            <Label Content="Mật khẩu" Target="{Binding ElementName=MatKhau}" />
+            <PasswordBox x:Name="MatKhau" MaxLength="100" />
+            <Button x:Name="NutDangNhap" Content="Đăng nhập" IsDefault="True" Click="DangNhap_Click"
+                    FontSize="15" Padding="14,10" Margin="0,20,0,0" />
+            <TextBlock x:Name="LoiDangNhap" TextWrapping="Wrap" TextAlignment="Center"
+                       Foreground="{StaticResource DoChu}" FontWeight="SemiBold" Margin="0,12,0,0" />
+        </StackPanel>
+    </DockPanel>
+</Window>

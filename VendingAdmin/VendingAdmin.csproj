@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="M2MqttDotnetCore" Version="1.1.0" />
+    <Compile Include="..\VendingDevice\Controllers\KetNoiMqtt.cs" Link="Controllers\KetNoiMqtt.cs" />
+    <Compile Include="..\VendingDevice\Models\TienViet.cs" Link="Models\TienViet.cs" />
+  </ItemGroup>
+</Project>
