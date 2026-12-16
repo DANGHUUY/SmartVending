@@ -83,7 +83,8 @@ internal static class ApiEndpoints
             ma = row.Field<string>("Ma"),
             ten = row.Field<string>("Ten"),
             diaDiem = row.Field<string>("DiaDiem"),
-            trangThai = row.Field<string>("TrangThai")
+            trangThai = row.Field<string>("TrangThai"),
+            toaNha = row.Field<string>("ToaNha")
         }).ToArray());
     }
 

@@ -19,10 +19,16 @@ public partial class MainWindow : Window
     private KhayHang? khayDangNha;
     private KhayHang? khayDangXem;
 
-    public MainWindow()
+    public MainWindow() : this(App.MaMayMacDinh)
     {
-        controller = new VendingController(Dispatcher);
+    }
+
+    internal MainWindow(string maMay)
+    {
+        controller = new VendingController(Dispatcher, maMay);
         InitializeComponent();
+        Title = $"VendingDevice · {maMay}";
+        TieuDeMay.Text = $"Máy bán nước {maMay}";
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         AnhMay.Source = TaiAnh("may.png");

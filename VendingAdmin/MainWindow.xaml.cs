@@ -28,8 +28,46 @@ public partial class MainWindow : Window
         {
             TrangThaiMqtt.Text = tin;
             TrangThaiMqtt.Foreground = daNoi ? Brushes.LightGreen : Brushes.LightCoral;
+            NapTatCa.IsEnabled = daNoi;
+            ResetLoi.IsEnabled = daNoi;
         };
-        Loaded += (_, _) => controller.Start();
+        Loaded += TaiDanhSachMay;
+    }
+
+    private async void TaiDanhSachMay(object sender, RoutedEventArgs e)
+    {
+        Loaded -= TaiDanhSachMay;
+        var danhSach = await controller.LayDanhSachMay();
+        if (!IsLoaded || danhSach is null)
+            return;
+
+        ChonMay.ItemsSource = danhSach;
+        if (danhSach.Length > 0)
+            ChonMay.SelectedIndex = 0;
+        else
+            HienThiThongBao("Chưa có máy bán trong danh sách.");
+    }
+
+    private void ChonMay_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ChonMay.SelectedItem is not MayBan may)
+            return;
+
+        Title = $"VendingAdmin · {may.Ma}";
+        TenMay.Text = may.Ten;
+        TrangThaiMay.Text = "Đang tải…";
+        OTrangThai.Background = Mau("Ray");
+        TrangThaiMay.Foreground = Mau("ChuPhu");
+        NhietDo.Text = SoGiaoDich.Text = DoanhThu.Text = "—";
+        ToDo(ONhietDo, NhietDo, false);
+        cacKhay.Clear();
+        DanhSachGiaoDich.ItemsSource = null;
+        HienThiCanhBao([]);
+        HienThiThongBao("");
+
+        controller.ChonMay(may.Ma);
+        if (NgayGiaoDich.SelectedDate is { } ngay)
+            _ = controller.TaiLichSu(ngay);
     }
 
     private void HienThiTrangThai(TrangThaiMay may)

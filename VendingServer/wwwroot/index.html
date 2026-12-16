@@ -24,6 +24,8 @@
         header > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 760px; margin: auto; padding: 12px 16px; }
         header p { color: var(--chu-tren-toi); font-size: 13px; }
         main { max-width: 760px; margin: auto; padding: 14px 16px 24px; }
+        #khu-chon-may { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+        #chon-may { min-height: 44px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--vien); border-radius: 8px; background: #fff; color: var(--chu); font: inherit; }
 
         button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--chinh); border-radius: 8px; background: var(--chinh); color: #fff; font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
         button:active { opacity: .75; }
@@ -111,6 +113,10 @@
 
     <main>
         <p id="loi-du-lieu" class="loi" role="alert"></p>
+        <div id="khu-chon-may">
+            <label for="chon-may">Máy bán</label>
+            <select id="chon-may" disabled></select>
+        </div>
 
         <section id="khu-khach" aria-labelledby="tieu-de-khay">
             <h2 id="tieu-de-khay" hidden>Khay hàng</h2>
@@ -151,9 +157,7 @@
     </main>
 
     <script>
-        const maMay = "SVM01";
         const api = location.protocol === "file:" ? "http://localhost:5000/api" : "/api";
-        const duongDanMay = "/may-ban/" + maMay;
         const khoaDangNhap = "SmartVendingNhanVien";
         const tien = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
         const layPhanTu = id => document.getElementById(id);
@@ -161,7 +165,12 @@
         const hienChu = (id, chu) => datChu(layPhanTu(id), chu);
         let nhanVien = docNhanVien();
         let dangMoDangNhap = false;
-        let dangTai = false;
+        let cacMay = [];
+        let mayChon = null;
+        let phienDuLieu = 0;
+        let dangTaiPhien = null;
+        let dangTaiDanhSach = null;
+        let daTaiKhay = false;
         let dangGuiLenh = false;
 
         function docNhanVien() {
@@ -183,6 +192,7 @@
             }
             dangMoDangNhap = false;
             hienDangNhap();
+            hienMayChon(mayChon);
         }
 
         // Mỗi lúc chỉ hiện một trong ba màn: khách, đăng nhập, quản lý.
@@ -192,6 +202,7 @@
             layPhanTu("khu-khach").hidden = Boolean(nhanVien) || dangMoDangNhap;
             layPhanTu("khu-dang-nhap").hidden = Boolean(nhanVien) || !dangMoDangNhap;
             layPhanTu("quan-ly").hidden = !nhanVien;
+            layPhanTu("khu-chon-may").hidden = dangMoDangNhap;
             hienChu("mo-dang-nhap", dangMoDangNhap ? "Quay lại" : "Nhân viên");
             hienChu("nhan-vien", nhanVien ? nhanVien.hoTen + " (" + nhanVien.vaiTro + ")" : "");
             hienChu("ket-qua-lenh", "");
@@ -248,7 +259,7 @@
             const nut = tao("button", "lenh phu", "Nạp");
             nut.type = "button";
             nut.setAttribute("aria-label", "Nạp khay " + ma);
-            nut.disabled = dangGuiLenh;
+            nut.disabled = !daTaiKhay || dangGuiLenh;
             nut.addEventListener("click", () => guiLenh("RESTOCK", ma));
             const o = { nhan: tao("span", "nhan"), ten: tao("span"), ton: tao("span"), muc: tao("i") };
             o.dong = tao("li", "", tao("span", "ma", ma),
@@ -295,31 +306,84 @@
             layPhanTu("canh-bao").replaceChildren(...(dong.length ? dong : [tao("li", "", "Không có cảnh báo chưa xử lý.")]));
         }
 
+        function hienMayChon(may) {
+            mayChon = may;
+            phienDuLieu++;
+            daTaiKhay = false;
+            hienChu("ten-may", may?.ten || "Smart Vending Machine");
+            hienChu("dia-diem", may?.diaDiem || "");
+            hienChu("tieu-de-quan-ly", may ? "Quản lý máy " + may.ma : "Quản lý máy");
+            hienChu("loi-du-lieu", "");
+            hienChu("ket-qua-lenh", "");
+            for (const id of ["trang-thai", "nhiet-do", "giao-dich", "doanh-thu"]) hienChu(id, "—");
+            layPhanTu("trang-thai").className = "";
+            layPhanTu("nhiet-do").parentElement.classList.remove("nong");
+            layPhanTu("canh-bao").replaceChildren();
+            hienKhayKhach([]);
+            hienKhayQuanLy([]);
+            capNhatNutLenh();
+        }
+
+        function taiDanhSachMay() {
+            if (dangTaiDanhSach) return dangTaiDanhSach;
+            dangTaiDanhSach = (async () => {
+                try {
+                    cacMay = await goiApi("/may-ban");
+                    const chon = layPhanTu("chon-may");
+                    const may = cacMay.find(item => item.ma === mayChon?.ma) ?? cacMay[0] ?? null;
+                    chon.replaceChildren(...cacMay.map(item => {
+                        const luaChon = tao("option");
+                        luaChon.value = item.ma;
+                        datChu(luaChon, item.ma + " – Nhà " + item.toaNha);
+                        return luaChon;
+                    }));
+                    chon.disabled = !may;
+                    chon.value = may?.ma ?? "";
+                    hienMayChon(may);
+                    if (may) await taiDuLieu();
+                    else hienChu("loi-du-lieu", "Chưa có máy bán trong danh sách.");
+                } catch (loi) {
+                    hienChu("loi-du-lieu", loi.message);
+                } finally {
+                    dangTaiDanhSach = null;
+                }
+            })();
+            return dangTaiDanhSach;
+        }
+
+        function duongDanMay(may) { return "/may-ban/" + encodeURIComponent(may.ma); }
+
         async function taiDuLieu() {
-            if (dangTai) return;
-            dangTai = true;
+            const phien = phienDuLieu;
+            if (!mayChon || dangTaiPhien === phien) return;
+            dangTaiPhien = phien;
+            const duongDan = duongDanMay(mayChon);
             const nguoi = nhanVien;
             try {
-                const [danhSachMay, khay] = await Promise.all([goiApi("/may-ban"), goiApi(duongDanMay + "/khay")]);
-                const may = danhSachMay.find(item => item.ma === maMay);
-                hienChu("ten-may", may?.ten || "Smart Vending Machine");
-                hienChu("dia-diem", may?.diaDiem || "");
-                hienKhayKhach(khay);
-                hienKhayQuanLy(khay);
-                if (nguoi && nguoi === nhanVien) {
-                    const [trangThai, canhBao] = await Promise.all([
-                        goiApi(duongDanMay + "/trang-thai"),
-                        goiApi(duongDanMay + "/canh-bao?chuaXuLy=true")
-                    ]);
-                    if (nguoi === nhanVien) hienQuanLy(trangThai, canhBao);
+                const [duLieu, canhBao] = await Promise.all(nguoi
+                    ? [goiApi(duongDan + "/trang-thai"), goiApi(duongDan + "/canh-bao?chuaXuLy=true")]
+                    : [goiApi(duongDan + "/khay")]);
+                // Dữ liệu của máy vừa bỏ chọn có thể về sau máy đang xem.
+                if (phien !== phienDuLieu) return;
+                if (nguoi) {
+                    hienKhayQuanLy(duLieu.khay);
+                    hienQuanLy(duLieu, canhBao);
                 }
+                else hienKhayKhach(duLieu);
+                daTaiKhay = true;
+                capNhatNutLenh();
                 hienChu("loi-du-lieu", "");
             } catch (loi) {
-                hienChu("loi-du-lieu", loi.message);
+                if (phien === phienDuLieu) hienChu("loi-du-lieu", loi.message);
             } finally {
-                dangTai = false;
+                if (dangTaiPhien === phien) dangTaiPhien = null;
             }
         }
+
+        layPhanTu("chon-may").addEventListener("change", event => {
+            hienMayChon(cacMay.find(item => item.ma === event.target.value) ?? null);
+            void taiDuLieu();
+        });
 
         layPhanTu("mo-dang-nhap").addEventListener("click", () => {
             dangMoDangNhap = !dangMoDangNhap;
@@ -337,7 +401,7 @@
                 const duLieu = Object.fromEntries(new FormData(form));
                 doiNhanVien(await goiApi("/dang-nhap", duLieu));
                 form.reset();
-                await taiDuLieu();
+                await taiDanhSachMay();
             } catch (loi) {
                 hienChu("loi-dang-nhap", loi.message);
             } finally {
@@ -345,34 +409,42 @@
             }
         });
 
-        layPhanTu("dang-xuat").addEventListener("click", () => doiNhanVien(null));
+        layPhanTu("dang-xuat").addEventListener("click", () => {
+            doiNhanVien(null);
+            void taiDanhSachMay();
+        });
 
-        function khoaNutLenh(khoa) {
-            dangGuiLenh = khoa;
-            for (const nut of document.querySelectorAll("button.lenh")) nut.disabled = khoa;
+        function capNhatNutLenh() {
+            for (const nut of document.querySelectorAll("button.lenh")) nut.disabled = !daTaiKhay || dangGuiLenh;
         }
 
         async function guiLenh(hanhDong, maKhay = null) {
-            if (!nhanVien || dangGuiLenh) return;
-            const nguoi = nhanVien;
-            khoaNutLenh(true);
+            if (!nhanVien || !mayChon || !daTaiKhay || dangGuiLenh) return;
+            const phien = phienDuLieu;
+            const duongDan = duongDanMay(mayChon);
+            dangGuiLenh = true;
+            capNhatNutLenh();
             hienChu("ket-qua-lenh", "Đang gửi lệnh…");
             try {
-                await goiApi(duongDanMay + "/lenh", { hanhDong, maKhay, nhanVienId: nguoi.id });
-                if (nguoi === nhanVien) hienChu("ket-qua-lenh", maKhay ? "Đã gửi lệnh nạp khay " + maKhay + "." : "Đã gửi lệnh.");
-                await taiDuLieu();
+                await goiApi(duongDan + "/lenh", { hanhDong, maKhay, nhanVienId: nhanVien.id });
+                if (phien === phienDuLieu) {
+                    hienChu("ket-qua-lenh", maKhay ? "Đã gửi lệnh nạp khay " + maKhay + "." : "Đã gửi lệnh.");
+                    await taiDuLieu();
+                }
             } catch (loi) {
-                if (nguoi === nhanVien) hienChu("ket-qua-lenh", loi.message);
+                if (phien === phienDuLieu) hienChu("ket-qua-lenh", loi.message);
             } finally {
-                khoaNutLenh(false);
+                dangGuiLenh = false;
+                capNhatNutLenh();
             }
         }
 
         layPhanTu("nap-hang").addEventListener("click", () => guiLenh("RESTOCK"));
         layPhanTu("reset-loi").addEventListener("click", () => guiLenh("RESET_ERROR"));
         hienDangNhap();
-        taiDuLieu();
-        setInterval(taiDuLieu, 3000);
+        hienMayChon(null);
+        void taiDanhSachMay();
+        setInterval(() => mayChon ? taiDuLieu() : taiDanhSachMay(), 3000);
     </script>
 </body>
 </html>

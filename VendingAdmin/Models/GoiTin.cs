@@ -8,6 +8,13 @@ internal sealed record NhanVien(
     [property: JsonPropertyName("hoTen")] string HoTen,
     [property: JsonPropertyName("vaiTro")] string VaiTro);
 
+internal sealed record MayBan(string Ma, string Ten, string ToaNha)
+{
+    public string Nhan => $"{Ma} – Nhà {ToaNha}";
+
+    public override string ToString() => Nhan;
+}
+
 internal sealed record KhayQuanLy(
     [property: JsonPropertyName("ma")] string Ma,
     [property: JsonPropertyName("tenSanPham")] string TenSanPham,

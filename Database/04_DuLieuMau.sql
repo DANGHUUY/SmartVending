@@ -5,8 +5,21 @@ IF DB_NAME() <> N'SmartVending'
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 
-INSERT INTO dbo.MayBan (Ma, Ten, DiaDiem, NhietDo)
-VALUES ('SVM01', N'Smart Vending Tòa D3', N'Tầng 1, Nhà D3 - ĐHBK Hà Nội', 5.5);
+INSERT INTO dbo.ToaNha (Ma, Ten)
+VALUES
+    ('D3', N'Nhà D3')
+    ,('D5', N'Nhà D5')
+    ,('D8', N'Nhà D8');
+
+INSERT INTO dbo.MayBan (ToaNhaId, Ma, Ten, DiaDiem, NhietDo)
+SELECT
+    Id
+    ,'SVM01'
+    ,N'Smart Vending Tòa D3'
+    ,N'Tầng 1, sảnh chính'
+    ,5.5
+FROM dbo.ToaNha
+WHERE Ma = 'D3';
 DECLARE @MayBanId INT = CONVERT(INT, SCOPE_IDENTITY());
 
 DECLARE @DanhMuc TABLE (
@@ -84,17 +97,50 @@ FROM (VALUES
 JOIN dbo.KhayHang k ON k.MayBanId = @MayBanId AND k.Ma = g.MaKhay
 JOIN dbo.SanPham s ON s.Id = k.SanPhamId;
 
+-- Hai máy dùng chung danh mục sản phẩm, mỗi máy có tồn kho riêng.
+INSERT INTO dbo.MayBan (ToaNhaId, Ma, Ten, DiaDiem, NhietDo)
+SELECT
+    t.Id
+    ,m.Ma
+    ,m.Ten
+    ,N'Tầng 1, sảnh chính'
+    ,5.5
+FROM (VALUES
+    ('SVM02', 'D5', N'Smart Vending Tòa D5')
+    ,('SVM03', 'D8', N'Smart Vending Tòa D8')
+) m(Ma, MaToaNha, Ten)
+JOIN dbo.ToaNha t ON t.Ma = m.MaToaNha;
+
+INSERT INTO dbo.KhayHang (MayBanId, SanPhamId, Ma, TonKho)
+SELECT
+    m.Id
+    ,s.Id
+    ,d.MaKhay
+    ,d.TonKho
+FROM dbo.MayBan m
+CROSS JOIN @DanhMuc d
+JOIN dbo.SanPham s ON s.Ten = d.Ten
+WHERE m.Ma IN ('SVM02', 'SVM03');
+
+INSERT INTO dbo.PhanCong (NhanVienId, MayBanId)
+SELECT
+    n.Id
+    ,m.Id
+FROM dbo.MayBan m
+CROSS JOIN dbo.NhanVien n
+WHERE m.Ma IN ('SVM02', 'SVM03') AND n.TenDangNhap = 'admin';
+
 INSERT INTO dbo.CanhBao (MayBanId, KhayHangId, Loai, MucDo, NoiDung)
 SELECT
-    @MayBanId
+    m.Id
     ,k.Id
-    ,c.Loai
-    ,c.MucDo
-    ,c.NoiDung
-FROM (VALUES
-    ('A4', 'LOW_STOCK', 'WARNING', N'Khay A4 (Trà Xanh Không Độ) còn 2/8 chai.')
-    ,('B3', 'OUT_OF_STOCK', 'CRITICAL', N'Khay B3 (Nước Revive 500ml) đã hết hàng.')
-) c(MaKhay, Loai, MucDo, NoiDung)
-JOIN dbo.KhayHang k ON k.MayBanId = @MayBanId AND k.Ma = c.MaKhay;
+    ,CASE WHEN k.TonKho = 0 THEN 'OUT_OF_STOCK' ELSE 'LOW_STOCK' END
+    ,CASE WHEN k.TonKho = 0 THEN 'CRITICAL' ELSE 'WARNING' END
+    ,CONCAT(N'Khay ', k.Ma, N' (', s.Ten, N')',
+        CASE WHEN k.TonKho = 0 THEN N' đã hết hàng.' ELSE CONCAT(N' còn ', k.TonKho, N'/', k.SucChua, N' chai.') END)
+FROM dbo.KhayHang k
+JOIN dbo.MayBan m ON m.Id = k.MayBanId
+JOIN dbo.SanPham s ON s.Id = k.SanPhamId
+WHERE m.Ma IN ('SVM01', 'SVM02', 'SVM03') AND k.TonKho <= 2;
 
 COMMIT TRANSACTION;

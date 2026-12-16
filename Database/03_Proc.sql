@@ -86,7 +86,7 @@ END;
 GO
 
 CREATE OR ALTER PROCEDURE dbo.sp_ThemGiaoDich
-    @Ma VARCHAR(30)
+    @Ma VARCHAR(36)
     ,@MaMay VARCHAR(20)
     ,@MaKhay VARCHAR(5)
     ,@SoTien INT
@@ -209,13 +209,14 @@ BEGIN
     SELECT
         m.Ma AS MaMay
         ,m.Ten
-        ,m.DiaDiem
+        ,CONCAT_WS(N' - ', NULLIF(m.DiaDiem, N''), t.Ten) AS DiaDiem
         ,m.NhietDo
         ,m.TrangThai
         ,m.LanCuoiOnline
         ,ISNULL(d.TongTien, 0) AS DoanhThuHomNay
         ,ISNULL(d.SoGiaoDich, 0) AS SoGiaoDichHomNay
     FROM dbo.MayBan m
+    JOIN dbo.ToaNha t ON t.Id = m.ToaNhaId
     LEFT JOIN dbo.vw_DoanhThuTheoNgay d ON d.MaMay = m.Ma AND d.Ngay = CAST(GETDATE() AS DATE)
     WHERE m.Ma = @MaMay;
 
@@ -239,12 +240,14 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT
-        Ma
-        ,Ten
-        ,DiaDiem
-        ,TrangThai
-    FROM dbo.MayBan
-    ORDER BY Ma;
+        m.Ma
+        ,m.Ten
+        ,CONCAT_WS(N' - ', NULLIF(m.DiaDiem, N''), t.Ten) AS DiaDiem
+        ,m.TrangThai
+        ,t.Ma AS ToaNha
+    FROM dbo.MayBan m
+    JOIN dbo.ToaNha t ON t.Id = m.ToaNhaId
+    ORDER BY m.Ma;
 END;
 GO
 

@@ -11,22 +11,13 @@ namespace VendingAdmin.Controllers;
 
 internal sealed class AdminController
 {
-    private const string MaMay = "SVM01";
-    private const string TopicTrangThai = $"server/{MaMay}/status";
-    private const string TopicCanhBao = $"server/{MaMay}/alert";
     private const double NguongQuaNhiet = 10;
     private const byte Qos0 = MqttMsgBase.QOS_LEVEL_AT_MOST_ONCE;
     private const byte Qos1 = MqttMsgBase.QOS_LEVEL_AT_LEAST_ONCE;
-    private readonly KetNoiMqtt mqtt = new("VA", [TopicTrangThai, TopicCanhBao], [Qos0, Qos1]);
     private readonly Dispatcher dispatcher;
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly CancellationTokenSource dung = new();
-    private readonly Dictionary<int, CanhBao> canhBao = new();
-    private TrangThaiMay? trangThaiCuoi;
-    private int phienBanMqtt;
-    private int lanTaiTrangThai;
-    private bool dangTaiCanhBao;
-    private bool canTaiCanhBao;
+    private PhienMay? phienHienTai;
     private bool daDong;
 
     public static NhanVien? NhanVienHienTai { get; private set; }
@@ -43,14 +34,6 @@ internal sealed class AdminController
         var diaChi = Environment.GetEnvironmentVariable("Api__BaseUrl") ?? "http://localhost:5000";
         if (Uri.TryCreate(diaChi.TrimEnd('/') + "/", UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
             http.BaseAddress = uri;
-
-        mqtt.TrangThaiThayDoi += (daNoi, tin) => TrenGiaoDien(() =>
-        {
-            OnMqttStatusChanged?.Invoke(daNoi, tin);
-            if (daNoi)
-                _ = TaiTrangThai();
-        });
-        mqtt.NhanGoi += (topic, bytes) => TrenGiaoDien(() => NhanGoiMqtt(topic, bytes));
     }
 
     public async Task<string?> DangNhap(string tenDangNhap, string matKhau)
@@ -73,17 +56,51 @@ internal sealed class AdminController
         }
     }
 
-    public void Start()
+    public async Task<MayBan[]?> LayDanhSachMay()
     {
-        mqtt.Start();
-        _ = TaiTrangThai();
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "api/may-ban");
+            return await GoiApi<MayBan[]>(request);
+        }
+        catch (Exception ex) when (LaLoiApi(ex))
+        {
+            if (!daDong)
+                OnNotice?.Invoke(MoTaLoi(ex));
+            return null;
+        }
+    }
+
+    public void ChonMay(string maMay)
+    {
+        if (daDong || phienHienTai?.Ma == maMay)
+            return;
+
+        var phienCu = phienHienTai;
+        var phien = new PhienMay(maMay);
+        phienHienTai = phien;
+        // Phiên MQTT sạch sẽ bỏ đăng ký cũ khi đóng kết nối.
+        phienCu?.Mqtt.Stop();
+        phien.Mqtt.TrangThaiThayDoi += (daNoi, tin) => TrenGiaoDien(phien, () =>
+        {
+            OnMqttStatusChanged?.Invoke(daNoi, tin);
+            if (daNoi)
+            {
+                _ = TaiTrangThai(phien);
+                _ = TaiLichSuCanhBao();
+            }
+        });
+        phien.Mqtt.NhanGoi += (topic, bytes) => TrenGiaoDien(phien, () => NhanGoiMqtt(phien, topic, bytes));
+        OnMqttStatusChanged?.Invoke(false, "Đang kết nối MQTT…");
+        phien.Mqtt.Start();
+        _ = TaiTrangThai(phien);
         _ = TaiLichSuCanhBao();
     }
 
     public void Stop()
     {
         daDong = true;
-        mqtt.Stop();
+        phienHienTai?.Mqtt.Stop();
         dung.Cancel();
         http.Dispose();
         NhanVienHienTai = null;
@@ -91,105 +108,111 @@ internal sealed class AdminController
 
     public async Task TaiLichSu(DateTime ngay)
     {
+        if (phienHienTai is not { } phien)
+            return;
+
+        var lanTai = ++phien.LanTaiGiaoDich;
         var ngayTim = ngay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"api/may-ban/{MaMay}/giao-dich?ngay={ngayTim}");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{phien.DuongDanApi}/giao-dich?ngay={ngayTim}");
             var giaoDich = await GoiApi<GiaoDich[]>(request);
-            if (!daDong)
+            if (LaPhienHienTai(phien) && lanTai == phien.LanTaiGiaoDich)
                 OnHistoryUpdated?.Invoke(giaoDich);
         }
         catch (Exception ex) when (LaLoiApi(ex))
         {
-            if (!daDong)
+            if (LaPhienHienTai(phien) && lanTai == phien.LanTaiGiaoDich)
                 OnNotice?.Invoke(MoTaLoi(ex));
         }
     }
 
-    private async Task TaiTrangThai()
+    private async Task TaiTrangThai(PhienMay phien)
     {
-        var lanTai = ++lanTaiTrangThai;
-        var phienBan = phienBanMqtt;
+        var lanTai = ++phien.LanTaiTrangThai;
+        var phienBan = phien.PhienBanMqtt;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"api/may-ban/{MaMay}/trang-thai");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{phien.DuongDanApi}/trang-thai");
             var may = await GoiApi<TrangThaiMay>(request);
             // Phản hồi HTTP đến muộn không ghi đè gói MQTT mới hơn.
-            if (!daDong && lanTai == lanTaiTrangThai && phienBan == phienBanMqtt)
-                CapNhatTrangThai(may);
+            if (LaPhienHienTai(phien) && lanTai == phien.LanTaiTrangThai && phienBan == phien.PhienBanMqtt)
+                CapNhatTrangThai(phien, may);
         }
         catch (Exception ex) when (LaLoiApi(ex))
         {
-            if (!daDong)
+            if (LaPhienHienTai(phien) && lanTai == phien.LanTaiTrangThai && phienBan == phien.PhienBanMqtt)
                 OnNotice?.Invoke(MoTaLoi(ex));
         }
     }
 
     public async Task TaiLichSuCanhBao()
     {
-        canTaiCanhBao = true;
-        if (dangTaiCanhBao)
+        if (phienHienTai is not { } phien)
             return;
 
-        dangTaiCanhBao = true;
+        phien.CanTaiCanhBao = true;
+        if (phien.DangTaiCanhBao)
+            return;
+
+        phien.DangTaiCanhBao = true;
         try
         {
             // Gộp các yêu cầu đến trong lúc đang tải thành một lượt tiếp theo.
-            while (canTaiCanhBao && !daDong)
+            while (phien.CanTaiCanhBao && LaPhienHienTai(phien))
             {
-                canTaiCanhBao = false;
+                phien.CanTaiCanhBao = false;
                 try
                 {
-                    using var request = new HttpRequestMessage(HttpMethod.Get, $"api/may-ban/{MaMay}/canh-bao");
+                    using var request = new HttpRequestMessage(HttpMethod.Get, $"{phien.DuongDanApi}/canh-bao");
                     var lichSu = await GoiApi<CanhBao[]>(request);
-                    if (daDong)
+                    if (!LaPhienHienTai(phien))
                         return;
                     foreach (var item in lichSu)
-                        canhBao[item.Id] = item;
-                    PhatDanhSachCanhBao();
+                        phien.CanhBao[item.Id] = item;
+                    PhatDanhSachCanhBao(phien);
                 }
                 catch (Exception ex) when (LaLoiApi(ex))
                 {
-                    if (!daDong)
+                    if (LaPhienHienTai(phien))
                         OnNotice?.Invoke(MoTaLoi(ex));
                 }
             }
         }
         finally
         {
-            dangTaiCanhBao = false;
+            phien.DangTaiCanhBao = false;
         }
     }
 
     public void GuiLenh(string hanhDong, string? maKhay)
     {
-        if (NhanVienHienTai is not { } nhanVien)
+        if (NhanVienHienTai is not { } nhanVien || phienHienTai is not { } phien)
             return;
 
         var lenh = new LenhAdmin(hanhDong, maKhay, nhanVien.Id);
-        var daGui = mqtt.Gui($"admin/{MaMay}/command", lenh, Qos1);
+        var daGui = phien.Mqtt.Gui($"admin/{phien.Ma}/command", lenh, Qos1);
         OnNotice?.Invoke(daGui is null ? "MQTT chưa kết nối, chưa gửi được lệnh." : $"Đã gửi lệnh {hanhDong}.");
     }
 
-    private void NhanGoiMqtt(string topic, byte[] bytes)
+    private void NhanGoiMqtt(PhienMay phien, string topic, byte[] bytes)
     {
         try
         {
-            switch (topic)
+            if (topic == phien.TopicTrangThai)
             {
-                case TopicTrangThai:
-                    var may = JsonSerializer.Deserialize<TrangThaiMay>(bytes);
-                    if (may is not null)
-                        CapNhatTrangThai(may, tuMqtt: true);
-                    break;
-                case TopicCanhBao:
-                    var item = JsonSerializer.Deserialize<CanhBao>(bytes);
-                    if (item is { Id: > 0 } && canhBao.TryAdd(item.Id, item))
-                    {
-                        PhatDanhSachCanhBao();
-                        OnNotice?.Invoke($"{item.MucDo} · {item.NoiDung}");
-                    }
-                    break;
+                var may = JsonSerializer.Deserialize<TrangThaiMay>(bytes);
+                if (may is not null)
+                    CapNhatTrangThai(phien, may, tuMqtt: true);
+            }
+            else if (topic == phien.TopicCanhBao)
+            {
+                var item = JsonSerializer.Deserialize<CanhBao>(bytes);
+                if (item is { Id: > 0 } && phien.CanhBao.TryAdd(item.Id, item))
+                {
+                    PhatDanhSachCanhBao(phien);
+                    OnNotice?.Invoke($"{item.MucDo} · {item.NoiDung}");
+                }
             }
         }
         catch (JsonException)
@@ -198,15 +221,15 @@ internal sealed class AdminController
         }
     }
 
-    private void CapNhatTrangThai(TrangThaiMay may, bool tuMqtt = false)
+    private void CapNhatTrangThai(PhienMay phien, TrangThaiMay may, bool tuMqtt = false)
     {
-        if (may.MaMay != MaMay || may.Khay is null || may.Khay.Any(khay => khay is null))
+        if (may.MaMay != phien.Ma || may.Khay is null || may.Khay.Any(khay => khay is null))
             return;
 
         if (tuMqtt)
-            phienBanMqtt++;
-        var cu = trangThaiCuoi;
-        trangThaiCuoi = may;
+            phien.PhienBanMqtt++;
+        var cu = phien.TrangThaiCuoi;
+        phien.TrangThaiCuoi = may;
         OnDataUpdated?.Invoke(may);
 
         var tinhTrangDaDoi = cu is not null && (cu.NhietDo != may.NhietDo || cu.Khay.Length != may.Khay.Length ||
@@ -214,15 +237,15 @@ internal sealed class AdminController
                 truoc.TonKho == khay.TonKho && truoc.BiKet == khay.BiKet)));
         // Cảnh báo quá nhiệt có thể đến muộn sau khi Device nối lại.
         var canDoiChieuNhiet = tuMqtt && may.NhietDo <= NguongQuaNhiet &&
-            canhBao.Values.Any(item => item.Loai == "OVERHEAT" && !item.DaXuLy);
+            phien.CanhBao.Values.Any(item => item.Loai == "OVERHEAT" && !item.DaXuLy);
         if (tinhTrangDaDoi || canDoiChieuNhiet)
         {
             _ = TaiLichSuCanhBao();
         }
     }
 
-    private void PhatDanhSachCanhBao() =>
-        OnAlertsUpdated?.Invoke(canhBao.Values.OrderByDescending(item => item.Id).ToArray());
+    private void PhatDanhSachCanhBao(PhienMay phien) =>
+        OnAlertsUpdated?.Invoke(phien.CanhBao.Values.OrderByDescending(item => item.Id).ToArray());
 
     private async Task<T> GoiApi<T>(HttpRequestMessage request) where T : class
     {
@@ -253,11 +276,38 @@ internal sealed class AdminController
         _ => ex.Message
     };
 
-    private void TrenGiaoDien(Action action) => dispatcher.BeginInvoke(() =>
+    private bool LaPhienHienTai(PhienMay phien) => !daDong && ReferenceEquals(phienHienTai, phien);
+
+    private void TrenGiaoDien(PhienMay phien, Action action) => dispatcher.BeginInvoke(() =>
     {
-        if (!daDong)
+        if (LaPhienHienTai(phien))
             action();
     });
+
+    private sealed class PhienMay
+    {
+        public string Ma { get; }
+        public string DuongDanApi { get; }
+        public string TopicTrangThai { get; }
+        public string TopicCanhBao { get; }
+        public KetNoiMqtt Mqtt { get; }
+        public Dictionary<int, CanhBao> CanhBao { get; } = new();
+        public TrangThaiMay? TrangThaiCuoi { get; set; }
+        public int PhienBanMqtt { get; set; }
+        public int LanTaiTrangThai { get; set; }
+        public int LanTaiGiaoDich { get; set; }
+        public bool DangTaiCanhBao { get; set; }
+        public bool CanTaiCanhBao { get; set; }
+
+        public PhienMay(string ma)
+        {
+            Ma = ma;
+            DuongDanApi = $"api/may-ban/{Uri.EscapeDataString(ma)}";
+            TopicTrangThai = $"server/{ma}/status";
+            TopicCanhBao = $"server/{ma}/alert";
+            Mqtt = new KetNoiMqtt("VA", [TopicTrangThai, TopicCanhBao], [Qos0, Qos1]);
+        }
+    }
 
     private sealed record LoiApi(string ThongBao);
 }

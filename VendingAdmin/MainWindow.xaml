@@ -1,7 +1,7 @@
 <Window x:Class="VendingAdmin.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="VendingAdmin · SVM01" Width="1280" Height="800" MinWidth="1000" MinHeight="560"
+        Title="VendingAdmin" Width="1280" Height="800" MinWidth="1000" MinHeight="560"
         WindowStartupLocation="CenterScreen" Background="{StaticResource Nen}"
         Foreground="{StaticResource Chu}" FontSize="14">
     <Window.Resources>
@@ -41,9 +41,9 @@
 
         <Border Grid.RowSpan="2" Background="{StaticResource NenToi}">
             <DockPanel Margin="20,18" LastChildFill="False">
-                <TextBlock x:Name="TenMay" DockPanel.Dock="Top" Text="Quản lý máy SVM01" FontSize="21" FontWeight="Bold"
+                <TextBlock x:Name="TenMay" DockPanel.Dock="Top" Text="Quản lý máy bán" FontSize="21" FontWeight="Bold"
                            Foreground="White" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="60" />
-                <TextBlock x:Name="TrangThaiMqtt" DockPanel.Dock="Bottom" Text="Đang kết nối MQTT…" FontSize="12.5"
+                <TextBlock x:Name="TrangThaiMqtt" DockPanel.Dock="Bottom" Text="Chờ chọn máy…" FontSize="12.5"
                            Foreground="{StaticResource ChuTrenToi}" TextWrapping="Wrap" />
             </DockPanel>
         </Border>
@@ -224,8 +224,11 @@
         <StackPanel x:Name="PhanDau" Grid.Column="1" VerticalAlignment="Top">
             <Border Background="{StaticResource Khung}" BorderBrush="{StaticResource Vien}" BorderThickness="0,0,0,1" Padding="20,11">
                 <DockPanel LastChildFill="False">
-                    <Button x:Name="NapTatCa" Content="Nạp đầy hàng" Click="NapTatCa_Click" />
-                    <Button x:Name="ResetLoi" Content="Reset lỗi" Click="ResetLoi_Click" Style="{StaticResource NutVien}" Margin="8,0,0,0" />
+                    <Button x:Name="NapTatCa" Content="Nạp đầy hàng" Click="NapTatCa_Click" IsEnabled="False" />
+                    <Button x:Name="ResetLoi" Content="Reset lỗi" Click="ResetLoi_Click" Style="{StaticResource NutVien}" Margin="8,0,0,0" IsEnabled="False" />
+                    <Label Content="Máy" Target="{Binding ElementName=ChonMay}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <ComboBox x:Name="ChonMay" Width="165" DisplayMemberPath="Nhan" SelectionChanged="ChonMay_SelectionChanged"
+                              AutomationProperties.Name="Chọn máy bán" VerticalAlignment="Center" />
                     <TextBlock x:Name="NhanVien" DockPanel.Dock="Right" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>

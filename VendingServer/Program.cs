@@ -12,9 +12,10 @@ namespace VendingServer;
 
 internal static class Program
 {
-    internal const string MaMay = "SVM01";
     private const string BrokerMacDinh = "broker.hivemq.com";
     private static readonly UTF8Encoding Utf8 = new(false, true);
+    private static HashSet<string> maMayHopLe = new(StringComparer.Ordinal);
+    private static long soGoiBiBoQua;
 
     private static async Task Main(string[] args)
     {
@@ -33,9 +34,21 @@ internal static class Program
         app.UseCors();
         ApiEndpoints.Map(app);
 
+        var loiSql = false;
+        try
+        {
+            TaiDanhSachMaMay();
+        }
+        catch (Exception ex)
+        {
+            loiSql = true;
+            Console.Error.WriteLine($"Lỗi SQL khi nạp danh sách máy: {ex.Message}. Sẽ thử ở lượt tiếp theo.");
+        }
+
         using var dung = new CancellationTokenSource();
         var mqtt = Task.Run(() => ChayMqtt(broker, port, dung.Token));
-        var offline = ChayKiemTraOffline(dung.Token);
+        var offline = ChayKiemTraOffline(dung.Token, loiSql);
+        var thongKe = ChayThongKeGoiBiBoQua(dung.Token);
 
         try
         {
@@ -46,7 +59,7 @@ internal static class Program
             await dung.CancelAsync();
             try
             {
-                await Task.WhenAll(mqtt, offline);
+                await Task.WhenAll(mqtt, offline, thongKe);
             }
             catch (OperationCanceledException) when (dung.IsCancellationRequested)
             {
@@ -66,12 +79,20 @@ internal static class Program
             int viTri = topic.IndexOf('/');
             if (viTri <= 0)
             {
-                Console.Error.WriteLine($"Bỏ qua topic không hợp lệ: {topic}");
+                Interlocked.Increment(ref soGoiBiBoQua);
                 return;
             }
 
             string role = topic[..viTri];
             topic = topic[(viTri + 1)..];
+            var tachMaMay = topic.IndexOf('/');
+            if (role is not ("device" or "admin") || tachMaMay <= 0 || tachMaMay == topic.Length - 1 ||
+                topic.IndexOf('/', tachMaMay + 1) >= 0 || !Volatile.Read(ref maMayHopLe).Contains(topic[..tachMaMay]))
+            {
+                Interlocked.Increment(ref soGoiBiBoQua);
+                return;
+            }
+
             string json = Utf8.GetString(e.Message);
 
             BaseController? controller = null;
@@ -105,7 +126,7 @@ internal static class Program
 
     private static async Task ChayMqtt(string broker, int port, CancellationToken dung)
     {
-        var topics = new[] { $"device/{MaMay}/#", $"admin/{MaMay}/#" };
+        var topics = new[] { "device/+/#", "admin/+/#" };
         byte[] qos = [MqttMsgBase.QOS_LEVEL_AT_LEAST_ONCE, MqttMsgBase.QOS_LEVEL_AT_LEAST_ONCE];
 
         while (!dung.IsCancellationRequested)
@@ -137,7 +158,7 @@ internal static class Program
                 try
                 {
                     lock (BaseController.KhoaDuLieu)
-                        BaseController.PublishStatus(MaMay);
+                        PublishStatusCacMay();
                 }
                 catch (Exception ex)
                 {
@@ -175,10 +196,9 @@ internal static class Program
         }
     }
 
-    private static async Task ChayKiemTraOffline(CancellationToken dung)
+    private static async Task ChayKiemTraOffline(CancellationToken dung, bool loiSql)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        var loiSql = false;
         while (await timer.WaitForNextTickAsync(dung))
         {
             try
@@ -193,10 +213,10 @@ internal static class Program
                         Console.WriteLine($"Máy {maMay} chuyển sang OFFLINE.");
                     }
 
+                    TaiDanhSachMaMay();
                     if (loiSql)
                     {
-                        if (!danhSach.Contains(MaMay))
-                            BaseController.PublishStatus(MaMay);
+                        PublishStatusCacMay(danhSach);
                         loiSql = false;
                         Console.WriteLine("SQL đã kết nối lại.");
                     }
@@ -207,6 +227,35 @@ internal static class Program
                 loiSql = true;
                 Console.Error.WriteLine($"Lỗi SQL khi kiểm tra OFFLINE: {ex.Message}. Sẽ thử ở lượt tiếp theo.");
             }
+        }
+    }
+
+    private static void TaiDanhSachMaMay()
+    {
+        using var cacMay = Database.QueryProc("dbo.sp_LayDanhSachMayBan");
+        var danhSachMoi = cacMay.Tables[0].AsEnumerable().Select(row => row.Field<string>("Ma")!)
+            .ToHashSet(StringComparer.Ordinal);
+        // Thay cả tập sau khi đọc thành công, không sửa tập đang được đọc.
+        Volatile.Write(ref maMayHopLe, danhSachMoi);
+    }
+
+    private static async Task ChayThongKeGoiBiBoQua(CancellationToken dung)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(60));
+        while (await timer.WaitForNextTickAsync(dung))
+        {
+            var soGoi = Interlocked.Exchange(ref soGoiBiBoQua, 0);
+            if (soGoi > 0)
+                Console.WriteLine($"Đã bỏ qua {soGoi} gói không thuộc hệ thống.");
+        }
+    }
+
+    private static void PublishStatusCacMay(string[]? daGui = null)
+    {
+        foreach (var maMay in Volatile.Read(ref maMayHopLe))
+        {
+            if (daGui?.Contains(maMay) != true)
+                BaseController.PublishStatus(maMay);
         }
     }
 }

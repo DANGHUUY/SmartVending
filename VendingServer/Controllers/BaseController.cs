@@ -26,11 +26,17 @@ internal abstract class BaseController
             "Topic phải có mã máy và loại gói.");
 
         var maMay = topic[..viTri];
-        YeuCau(maMay == Program.MaMay, "Mã máy ngoài phạm vi Server.");
-        ProcessReceivedDataCore(maMay, topic[(viTri + 1)..], json);
+        lock (KhoaDuLieu)
+        {
+            var may = LayMay(maMay);
+            if (maMay != may.MaMay)
+                throw new MayKhongTonTaiException();
+
+            ProcessReceivedDataCore(may, topic[(viTri + 1)..], json);
+        }
     }
 
-    protected abstract void ProcessReceivedDataCore(string maMay, string loai, string json);
+    protected abstract void ProcessReceivedDataCore(TrangThaiMay may, string loai, string json);
 
     protected static T DocJson<T>(string json) where T : class =>
         JsonSerializer.Deserialize<T>(json) ?? throw new JsonException("Gói JSON rỗng.");

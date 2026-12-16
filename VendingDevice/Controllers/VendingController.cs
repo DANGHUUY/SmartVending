@@ -10,17 +10,18 @@ namespace VendingDevice.Controllers;
 
 internal sealed class VendingController
 {
-    private const string MaMay = "SVM01";
-    private const string TopicLenh = $"server/{MaMay}/command";
     private const double NhietDoMacDinh = 5.5;
     private const double NguongQuaNhiet = 10;
     private const int NguongSapHet = 2;
     private const byte Qos0 = MqttMsgBase.QOS_LEVEL_AT_MOST_ONCE;
     private const byte Qos1 = MqttMsgBase.QOS_LEVEL_AT_LEAST_ONCE;
 
+    private readonly string maMay;
+    private readonly string topicLenh;
+    private readonly TepTrangThai tepTrangThai;
     private readonly Dispatcher dispatcher;
     private readonly DispatcherTimer timer;
-    private readonly KetNoiMqtt mqtt = new("VD", [TopicLenh], [Qos1]);
+    private readonly KetNoiMqtt mqtt;
     private readonly Queue<GoiCho> goiCho = new();
     private LanGuiMqtt? dangGui;
     private KhayHang? khayDaChon;
@@ -49,9 +50,13 @@ internal sealed class VendingController
     public event Action<HienThiThietBi>? OnDataUpdated;
     public event Action<bool, string>? OnMqttStatusChanged;
 
-    public VendingController(Dispatcher dispatcher)
+    public VendingController(Dispatcher dispatcher, string maMay)
     {
         this.dispatcher = dispatcher;
+        this.maMay = maMay;
+        topicLenh = $"server/{maMay}/command";
+        mqtt = new KetNoiMqtt("VD", [topicLenh], [Qos1]);
+        tepTrangThai = new TepTrangThai(maMay);
         DocTrangThai();
         timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(3) };
         timer.Tick += (_, _) => DongBo();
@@ -87,14 +92,18 @@ internal sealed class VendingController
             return;
 
         khayDaChon = khay;
-        var hienTai = DateTime.Now;
-        var giay = hienTai.AddTicks(-hienTai.Ticks % TimeSpan.TicksPerSecond);
-        // Hai lần chọn nhanh vẫn có mã riêng.
-        giayTaoMaCuoi = giay > giayTaoMaCuoi ? giay : giayTaoMaCuoi.AddSeconds(1);
-        maGiaoDich = "TX" + giayTaoMaCuoi.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+        maGiaoDich = TaoMaGiaoDich();
         camBien = TinHieuQuang.Cho;
         thongDiep = $"Đã chọn khay {khay.Ma}. Chờ thanh toán.";
         PhatTrangThai();
+    }
+
+    private string TaoMaGiaoDich()
+    {
+        var hienTai = DateTime.Now;
+        var giay = hienTai.AddTicks(-hienTai.Ticks % TimeSpan.TicksPerSecond);
+        giayTaoMaCuoi = giay > giayTaoMaCuoi ? giay : giayTaoMaCuoi.AddSeconds(1);
+        return "TX" + maMay + giayTaoMaCuoi.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
     }
 
     public void HuyMua()
@@ -132,7 +141,7 @@ internal sealed class VendingController
 
         var tonTruoc = khay.TonKho;
         khay.TonKho--;
-        goiCho.Enqueue(new GoiCho(new GoiGiaoDich(ma, MaMay, khay.Ma, khay.Gia, phuongThuc, GioHienTai()), null));
+        goiCho.Enqueue(new GoiCho(new GoiGiaoDich(ma, maMay, khay.Ma, khay.Gia, phuongThuc, GioHienTai()), null));
         camBien = TinHieuQuang.ThanhCong;
         thongDiep = $"Mời nhận {khay.Ten}. Cảm biến đã xác nhận chai rơi.";
 
@@ -181,7 +190,7 @@ internal sealed class VendingController
 
     private void NhanLenh(string topic, byte[] bytes)
     {
-        if (topic != TopicLenh)
+        if (topic != topicLenh)
             return;
 
         LenhThietBi? lenh;
@@ -226,7 +235,7 @@ internal sealed class VendingController
     private void GuiTelemetry()
     {
         var khay = Khay.Select(k => new GoiKhay(k.Ma, k.TonKho, k.SucChua, k.BiKet)).ToArray();
-        GuiGoi("telemetry", new GoiTelemetry(MaMay, nhietDo, TinhTrangThai(), khay, GioHienTai()), Qos0);
+        GuiGoi("telemetry", new GoiTelemetry(maMay, nhietDo, TinhTrangThai(), khay, GioHienTai()), Qos0);
     }
 
     private void ThuGuiGoiCho()
@@ -259,20 +268,20 @@ internal sealed class VendingController
 
     private LanGuiMqtt? GuiGoi<T>(string loai, T goi, byte qos)
     {
-        var lanGui = mqtt.Gui($"device/{MaMay}/{loai}", goi, qos);
+        var lanGui = mqtt.Gui($"device/{maMay}/{loai}", goi, qos);
         if (lanGui is not null)
             soGoiDaGui++;
         return lanGui;
     }
 
     private void ThemCanhBao(string? maKhay, string loai, string mucDo, string noiDung) =>
-        goiCho.Enqueue(new GoiCho(null, new GoiCanhBao(MaMay, maKhay, loai, mucDo, noiDung, GioHienTai())));
+        goiCho.Enqueue(new GoiCho(null, new GoiCanhBao(maMay, maKhay, loai, mucDo, noiDung, GioHienTai())));
 
     private void DocTrangThai()
     {
         try
         {
-            var banLuu = TepTrangThai.Doc();
+            var banLuu = tepTrangThai.Doc();
             if (banLuu is null)
                 return;
             if (banLuu.Khay is null || banLuu.Khay.Length != Khay.Count || banLuu.GoiCho is null ||
@@ -309,17 +318,29 @@ internal sealed class VendingController
     {
         if (goi is { GiaoDich: { } giaoDich, CanhBao: null })
         {
-            return giaoDich.MaMay == MaMay && giaoDich.Ma is { Length: 16 } &&
-                giaoDich.Ma.StartsWith("TX", StringComparison.Ordinal) && giaoDich.Ma.Skip(2).All(char.IsAsciiDigit) &&
+            return giaoDich.MaMay == maMay && MaGiaoDichHopLe(giaoDich.Ma) &&
                 giaoDich.PhuongThuc is "VietQR" or "MoMo" && giaoDich.SoTien >= 0 &&
                 Khay.Any(khay => khay.Ma == giaoDich.MaKhay) && CoGioHopLe(giaoDich.ThoiGian);
         }
 
-        return goi is { GiaoDich: null, CanhBao: { } canhBao } && canhBao.MaMay == MaMay &&
+        return goi is { GiaoDich: null, CanhBao: { } canhBao } && canhBao.MaMay == maMay &&
             canhBao.MucDo is "WARNING" or "CRITICAL" && canhBao.NoiDung is { Length: > 0 and <= 500 } &&
             CoGioHopLe(canhBao.ThoiGian) &&
             (canhBao.Loai == "OVERHEAT" ? canhBao.MaKhay is null :
                 canhBao.Loai is "JAM" or "LOW_STOCK" or "OUT_OF_STOCK" && Khay.Any(khay => khay.Ma == canhBao.MaKhay));
+    }
+
+    private bool MaGiaoDichHopLe(string? ma)
+    {
+        if (ma is null || !ma.StartsWith("TX", StringComparison.Ordinal))
+            return false;
+
+        // Đọc lại các mã đã lưu từ trước khi đổi định dạng.
+        if (ma.Length == 16 && ma.Skip(2).All(char.IsAsciiDigit))
+            return true;
+
+        return ma.Length == maMay.Length + 16 && ma.StartsWith("TX" + maMay, StringComparison.Ordinal) &&
+            ma.Skip(2 + maMay.Length).All(char.IsAsciiDigit);
     }
 
     private void LuuTrangThai()
@@ -327,7 +348,7 @@ internal sealed class VendingController
         var khay = Khay.Select(k => new KhayDaLuu(k.Ma, k.TonKho, k.BiKet)).ToArray();
         try
         {
-            TepTrangThai.Luu(new TrangThaiDaLuu(nhietDo, giayTaoMaCuoi, khay, goiCho.ToArray()));
+            tepTrangThai.Luu(new TrangThaiDaLuu(nhietDo, giayTaoMaCuoi, khay, goiCho.ToArray()));
             loiLuu = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
